@@ -1,0 +1,90 @@
+// Rotas de contas (/api/auth): registo, login, perfil e gestão da conta.
+// Todas as respostas de erro têm o formato { error: 'mensagem' } (ver middleware/errors.js).
+
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import { rateLimit } from 'express-rate-limit';
+import User, { PASSWORD_MIN, PASSWORD_MAX_BYTES } from '../models/User.js';
+import { requireAuth, signToken } from '../middleware/auth.js';
+import { asyncHandler, HttpError } from '../middleware/errors.js';
+
+const router = Router();
+
+// Dados do utilizador que podem sair na API (nunca o hash da palavra-passe)
+const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email });
+// Resposta de sessão: token novo + dados públicos do utilizador
+const session = (u) => ({ token: signToken(u), user: publicUser(u) });
+
+// Hash de uma palavra-passe que não existe: usado quando o email não tem conta,
+// para o login demorar o mesmo tempo e não revelar quais emails estão registados
+const DUMMY_HASH = bcrypt.hashSync('palavra-passe-inexistente', 10);
+
+// Contra ataques de força bruta: só os pedidos falhados contam para o limite
+const attemptsLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Demasiadas tentativas. Tente de novo daqui a 15 minutos.' }
+});
+
+// Validação dos dados recebidos. Rejeitar o que não é texto impede injeções como { "$ne": null } no MongoDB.
+const isText = (v) => typeof v === 'string';
+
+function cleanName(name) {
+  if (!isText(name) || !name.trim()) throw new HttpError(400, 'Indique o nome.');
+  if (name.trim().length > 60) throw new HttpError(400, 'O nome pode ter no máximo 60 caracteres.');
+  return name.trim();
+}
+
+function cleanEmail(email) {
+  if (!isText(email) || !email.trim()) throw new HttpError(400, 'Indique o email.');
+  const value = email.trim().toLowerCase();
+  if (value.length > 254 || !/^\S+@\S+\.\S+$/.test(value)) throw new HttpError(400, 'Email inválido.');
+  return value;
+}
+
+function checkNewPassword(password) {
+  if (!isText(password)) throw new HttpError(400, 'Indique a palavra-passe.');
+  if (password.length < PASSWORD_MIN) throw new HttpError(400, `A palavra-passe deve ter pelo menos ${PASSWORD_MIN} caracteres.`);
+  if (Buffer.byteLength(password) > PASSWORD_MAX_BYTES) throw new HttpError(400, 'A palavra-passe é demasiado longa (máximo 72 caracteres).');
+  return password;
+}
+
+// POST /api/auth/register  { name, email, password }
+// 201 { token, user } | 400 dados inválidos | 409 email já registado
+router.post('/register', attemptsLimit, asyncHandler(async (req, res) => {
+  const name = cleanName(req.body.name);
+  const email = cleanEmail(req.body.email);
+  const password = checkNewPassword(req.body.password);
+  if (await User.findOne({ email })) throw new HttpError(409, 'Já existe uma conta com este email.');
+
+  const user = await User.create({ name, email, passwordHash: await bcrypt.hash(password, 10) });
+  res.status(201).json(session(user));
+}));
+
+// POST /api/auth/login  { email, password }
+// 200 { token, user } | 400 dados em falta | 401 email ou palavra-passe incorretos
+router.post('/login', attemptsLimit, asyncHandler(async (req, res) => {
+  const { email, password } = req.body;
+  if (!isText(email) || !isText(password) || !email.trim() || !password) {
+    throw new HttpError(400, 'Email e palavra-passe são obrigatórios.');
+  }
+  const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+passwordHash');
+  const valid = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
+  if (!user || !valid) throw new HttpError(401, 'Email ou palavra-passe incorretos.');
+  res.json(session(user));
+}));
+
+// GET /api/auth/me  (sessão iniciada)
+// 200 { user } | 401 sem sessão ou conta apagada
+router.get('/me', requireAuth, asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user.id);
+  if (!user) throw new HttpError(401, 'Conta não encontrada.');
+  res.json({ user: publicUser(user) });
+}));
+
+// A gestão de conta (mudar nome, palavra-passe e apagar conta) entra na issue #3
+
+export default router;

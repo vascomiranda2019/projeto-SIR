@@ -8,6 +8,7 @@ import express from 'express';
 import cors from 'cors';
 import { Server } from 'socket.io';
 import { config } from './config/env.js';
+import authRoutes from './routes/auth.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
 const require = createRequire(import.meta.url);
@@ -27,7 +28,7 @@ export function createServer() {
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
-  // As rotas de contas entram na issue #2
+  app.use('/api/auth', authRoutes);
   // A Parte 2 acrescenta aqui as rotas de percursos, atividades e meteorologia
   app.use('/api', notFound);
 
