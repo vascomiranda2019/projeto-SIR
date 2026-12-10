@@ -40,6 +40,7 @@ function cleanTrail(body) {
   if (!isObject(body)) throw new HttpError(400, 'Indique os dados do percurso.');
   if (!difficulties.has(body.difficulty)) throw new HttpError(400, 'Dificuldade inválida.');
   if (!isObject(body.startLocation)) throw new HttpError(400, 'Indique o local de início.');
+  if (!isObject(body.endLocation)) throw new HttpError(400, 'Indique o local de fim.');
 
   const routeCoordinates = body.routeCoordinates === undefined ? [] : body.routeCoordinates;
   if (!Array.isArray(routeCoordinates) || routeCoordinates.length > 2000) {
@@ -59,6 +60,10 @@ function cleanTrail(body) {
     startLocation: {
       name: requiredText(body.startLocation.name, 'o nome do local de início', 100),
       ...cleanPoint(body.startLocation, 'as coordenadas do local de início')
+    },
+    endLocation: {
+      name: requiredText(body.endLocation.name, 'o nome do local de fim', 100),
+      ...cleanPoint(body.endLocation, 'as coordenadas do local de fim')
     },
     routeCoordinates: routeCoordinates.map((point, index) =>
       cleanPoint(point, `a coordenada ${index + 1}`)
