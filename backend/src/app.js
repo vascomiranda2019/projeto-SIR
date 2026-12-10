@@ -9,6 +9,7 @@ import cors from 'cors';
 import { Server } from 'socket.io';
 import { config } from './config/env.js';
 import authRoutes from './routes/auth.js';
+import trailRoutes from './routes/trails.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
 const require = createRequire(import.meta.url);
@@ -29,7 +30,8 @@ export function createServer() {
 
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
   app.use('/api/auth', authRoutes);
-  // A Parte 2 acrescenta aqui as rotas de percursos, atividades e meteorologia
+  app.use('/api/trails', trailRoutes);
+  // A Parte 2 acrescenta aqui as rotas de atividades e meteorologia
   app.use('/api', notFound);
 
   // O frontend é servido pelo mesmo servidor, o que simplifica o deployment
