@@ -1,0 +1,195 @@
+import mongoose from 'mongoose';
+import { Router } from 'express';
+import Activity from '../models/Activity.js';
+import Trail from '../models/Trail.js';
+import { requireAuth } from '../middleware/auth.js';
+import { asyncHandler, HttpError } from '../middleware/errors.js';
+
+const router = Router();
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function requiredText(value, field, maxLength) {
+  if (typeof value !== 'string' || !value.trim()) throw new HttpError(400, `Indique ${field}.`);
+  const text = value.trim();
+  if (text.length > maxLength) throw new HttpError(400, `${field} pode ter no máximo ${maxLength} caracteres.`);
+  return text;
+}
+
+function cleanActivity(body) {
+  if (!isObject(body)) throw new HttpError(400, 'Indique os dados da atividade.');
+  if (typeof body.trailId !== 'string' || !mongoose.isValidObjectId(body.trailId)) {
+    throw new HttpError(400, 'Identificador do percurso inválido.');
+  }
+  if (typeof body.startsAt !== 'string' || !body.startsAt.trim()) {
+    throw new HttpError(400, 'Indique a data e hora da atividade.');
+  }
+  const startsAt = new Date(body.startsAt);
+  if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
+    throw new HttpError(400, 'A data e hora da atividade têm de ser futuras.');
+  }
+  if (
+    typeof body.maxParticipants !== 'number' ||
+    !Number.isInteger(body.maxParticipants) ||
+    body.maxParticipants < 1 ||
+    body.maxParticipants > 1000
+  ) {
+    throw new HttpError(400, 'O limite deve ser um número inteiro entre 1 e 1000.');
+  }
+
+  let description = '';
+  if (body.description !== undefined) {
+    if (typeof body.description !== 'string') throw new HttpError(400, 'A descrição tem de ser texto.');
+    description = body.description.trim();
+    if (description.length > 2000) throw new HttpError(400, 'A descrição pode ter no máximo 2000 caracteres.');
+  }
+
+  return {
+    trailId: body.trailId,
+    description,
+    startsAt,
+    meetingPoint: requiredText(body.meetingPoint, 'o ponto de encontro', 150),
+    maxParticipants: body.maxParticipants
+  };
+}
+
+function assertActivityIsOpen(activity) {
+  if (activity.status !== 'scheduled') throw new HttpError(409, 'A atividade foi cancelada.');
+  if (new Date(activity.startsAt).getTime() <= Date.now()) {
+    throw new HttpError(409, 'A atividade já começou ou terminou.');
+  }
+}
+
+function hasParticipant(activity, userId) {
+  return activity.participants.some((participant) => participant.toString() === userId);
+}
+
+async function findActivity(id) {
+  const activity = await Activity.findById(id);
+  if (!activity) throw new HttpError(404, 'Atividade não encontrada.');
+  return activity;
+}
+
+// GET /api/activities
+router.get('/', asyncHandler(async (req, res) => {
+  const activities = await Activity.find();
+  res.json({ activities });
+}));
+
+// GET /api/activities/:id
+router.get('/:id', asyncHandler(async (req, res) => {
+  const activity = await findActivity(req.params.id);
+  res.json({ activity });
+}));
+
+// POST /api/activities { trailId, startsAt, meetingPoint, maxParticipants, description? }
+router.post('/', requireAuth, asyncHandler(async (req, res) => {
+  const input = cleanActivity(req.body);
+  const trail = await Trail.findById(input.trailId);
+  if (!trail) throw new HttpError(404, 'Percurso não encontrado.');
+
+  const activity = await Activity.create({
+    trail: trail._id,
+    organizer: req.user.id,
+    description: input.description,
+    startsAt: input.startsAt,
+    meetingPoint: input.meetingPoint,
+    maxParticipants: input.maxParticipants,
+    participants: [req.user.id]
+  });
+  req.app.get('io').emit('activity:created', activity);
+  res.status(201).json({ activity });
+}));
+
+// POST /api/activities/:id/join
+router.post('/:id/join', requireAuth, asyncHandler(async (req, res) => {
+  const activity = await findActivity(req.params.id);
+  assertActivityIsOpen(activity);
+  if (hasParticipant(activity, req.user.id)) {
+    throw new HttpError(409, 'Já está inscrito nesta atividade.');
+  }
+
+  const updated = await Activity.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      status: 'scheduled',
+      startsAt: { $gt: new Date() },
+      participants: { $ne: req.user.id },
+      $expr: { $lt: [{ $size: '$participants' }, '$maxParticipants'] }
+    },
+    { $addToSet: { participants: req.user.id } },
+    { new: true, runValidators: true }
+  );
+  if (!updated) {
+    const latest = await findActivity(req.params.id);
+    assertActivityIsOpen(latest);
+    if (hasParticipant(latest, req.user.id)) {
+      throw new HttpError(409, 'Já está inscrito nesta atividade.');
+    }
+    if (latest.participants.length >= latest.maxParticipants) {
+      throw new HttpError(409, 'A atividade já atingiu o limite de participantes.');
+    }
+    throw new HttpError(409, 'Não foi possível inscrever-se. Tente novamente.');
+  }
+
+  req.app.get('io').emit('activity:updated', updated);
+  res.json({ activity: updated });
+}));
+
+// POST /api/activities/:id/leave
+router.post('/:id/leave', requireAuth, asyncHandler(async (req, res) => {
+  const activity = await findActivity(req.params.id);
+  assertActivityIsOpen(activity);
+  if (activity.organizer.toString() === req.user.id) {
+    throw new HttpError(409, 'O organizador não pode sair; deve cancelar a atividade.');
+  }
+  if (!hasParticipant(activity, req.user.id)) {
+    throw new HttpError(409, 'Não está inscrito nesta atividade.');
+  }
+
+  const updated = await Activity.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      status: 'scheduled',
+      startsAt: { $gt: new Date() },
+      organizer: { $ne: req.user.id },
+      participants: req.user.id
+    },
+    { $pull: { participants: req.user.id } },
+    { new: true, runValidators: true }
+  );
+  if (!updated) {
+    const latest = await findActivity(req.params.id);
+    assertActivityIsOpen(latest);
+    if (latest.organizer.toString() === req.user.id) {
+      throw new HttpError(409, 'O organizador não pode sair; deve cancelar a atividade.');
+    }
+    if (!hasParticipant(latest, req.user.id)) {
+      throw new HttpError(409, 'Não está inscrito nesta atividade.');
+    }
+    throw new HttpError(409, 'Não foi possível sair da atividade. Tente novamente.');
+  }
+
+  req.app.get('io').emit('activity:updated', updated);
+  res.json({ activity: updated });
+}));
+
+// POST /api/activities/:id/cancel
+router.post('/:id/cancel', requireAuth, asyncHandler(async (req, res) => {
+  const activity = await findActivity(req.params.id);
+  if (activity.organizer.toString() !== req.user.id) {
+    throw new HttpError(403, 'Só o organizador pode cancelar a atividade.');
+  }
+  if (activity.status !== 'scheduled') throw new HttpError(409, 'A atividade já foi cancelada.');
+
+  const cancelled = await Activity.findOneAndUpdate(
+    { _id: req.params.id, organizer: req.user.id, status: 'scheduled' },
+    { $set: { status: 'cancelled' } },
+    { new: true, runValidators: true }
+  );
+  if (!cancelled) throw new HttpError(409, 'A atividade já foi cancelada.');
+
+  req.app.get('io').emit('activity:cancelled', cancelled);
+  res.json({ activity: cancelled });
+}));
+
+export default router;

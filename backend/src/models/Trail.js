@@ -8,6 +8,15 @@ const pointSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const locationSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    latitude: { type: Number, required: true, min: -90, max: 90 },
+    longitude: { type: Number, required: true, min: -180, max: 180 }
+  },
+  { _id: false }
+);
+
 const trailSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 100 },
@@ -21,11 +30,8 @@ const trailSchema = new mongoose.Schema(
       validate: { validator: Number.isInteger, message: 'A duração tem de ser um número inteiro.' }
     },
     elevationGainM: { type: Number, min: 0, default: 0 },
-    startLocation: {
-      name: { type: String, required: true, trim: true, maxlength: 100 },
-      latitude: { type: Number, required: true, min: -90, max: 90 },
-      longitude: { type: Number, required: true, min: -180, max: 180 }
-    },
+    startLocation: { type: locationSchema, required: true },
+    endLocation: { type: locationSchema, required: true },
     routeCoordinates: { type: [pointSchema], default: [] },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
   },
