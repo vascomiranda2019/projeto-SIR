@@ -52,6 +52,15 @@ function checkNewPassword(password) {
   return password;
 }
 
+// Carrega o utilizador da sessão com o hash e confirma a palavra-passe atual
+async function userWithPassword(id, password) {
+  if (!isText(password) || !password) throw new HttpError(400, 'Indique a palavra-passe atual.');
+  const user = await User.findById(id).select('+passwordHash');
+  if (!user) throw new HttpError(401, 'Conta não encontrada.');
+  if (!(await bcrypt.compare(password, user.passwordHash))) throw new HttpError(403, 'Palavra-passe atual incorreta.');
+  return user;
+}
+
 // POST /api/auth/register  { name, email, password }
 // 201 { token, user } | 400 dados inválidos | 409 email já registado
 router.post('/register', attemptsLimit, asyncHandler(async (req, res) => {
@@ -85,6 +94,34 @@ router.get('/me', requireAuth, asyncHandler(async (req, res) => {
   res.json({ user: publicUser(user) });
 }));
 
-// A gestão de conta (mudar nome, palavra-passe e apagar conta) entra na issue #3
+// PATCH /api/auth/me  { name }  (sessão iniciada)
+// 200 { token, user } | 400 nome inválido. Devolve um token novo, porque o nome vai dentro do token.
+router.patch('/me', requireAuth, asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user.id);
+  if (!user) throw new HttpError(401, 'Conta não encontrada.');
+  user.name = cleanName(req.body.name);
+  await user.save();
+  res.json(session(user));
+}));
+
+// PUT /api/auth/password  { currentPassword, newPassword }  (sessão iniciada)
+// 200 { token, user } | 400 palavra-passe nova inválida | 403 palavra-passe atual incorreta
+router.put('/password', requireAuth, attemptsLimit, asyncHandler(async (req, res) => {
+  const password = checkNewPassword(req.body.newPassword);
+  const user = await userWithPassword(req.user.id, req.body.currentPassword);
+  user.passwordHash = await bcrypt.hash(password, 10);
+  await user.save();
+  res.json(session(user));
+}));
+
+// DELETE /api/auth/me  { password }  (sessão iniciada)
+// 204 sem corpo | 403 palavra-passe incorreta.
+// Exige a palavra-passe, para não ser feito por engano ou com um token roubado.
+router.delete('/me', requireAuth, attemptsLimit, asyncHandler(async (req, res) => {
+  const user = await userWithPassword(req.user.id, req.body.password);
+  await user.deleteOne();
+  res.status(204).end();
+}));
+
 
 export default router;
