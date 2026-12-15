@@ -85,6 +85,14 @@ router.get('/me', requireAuth, asyncHandler(async (req, res) => {
   res.json({ user: publicUser(user) });
 }));
 
-// A gestão de conta (mudar nome, palavra-passe e apagar conta) entra na issue #3
+// PATCH /api/auth/me  { name }  (sessão iniciada)
+// 200 { token, user } | 400 nome inválido. Devolve um token novo, porque o nome vai dentro do token.
+router.patch('/me', requireAuth, asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user.id);
+  if (!user) throw new HttpError(401, 'Conta não encontrada.');
+  user.name = cleanName(req.body.name);
+  await user.save();
+  res.json(session(user));
+}));
 
 export default router;
