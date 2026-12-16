@@ -14,7 +14,8 @@ const userSchema = new mongoose.Schema(
       type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254,
       match: /^\S+@\S+\.\S+$/
     },
-    passwordHash: { type: String, required: true, select: false }
+    passwordHash: { type: String, required: true, select: false },
+    isDeleted: { type: Boolean, default: false }
   },
   { timestamps: true }
 );

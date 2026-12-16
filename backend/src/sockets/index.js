@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Activity from '../models/Activity.js';
 import Message from '../models/Message.js';
+import User from '../models/User.js';
 import { verifyToken } from '../middleware/auth.js';
 
 const roomFor = (activityId) => `activity:${activityId}`;
@@ -50,7 +51,7 @@ function socketError(error, callback, context) {
 }
 
 export function registerSockets(io) {
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
     const user = typeof token === 'string' ? verifyToken(token) : null;
     if (!user || typeof user.id !== 'string' || typeof user.name !== 'string') {
@@ -58,12 +59,23 @@ export function registerSockets(io) {
       return;
     }
 
-    socket.data.user = { id: user.id, name: user.name };
-    next();
+    try {
+      const account = await User.findById(user.id).select('name isDeleted');
+      if (!account || account.isDeleted) {
+        next(new Error('É preciso iniciar sessão.'));
+        return;
+      }
+      socket.data.user = { id: user.id, name: account.name };
+      next();
+    } catch (error) {
+      console.error('Socket authentication failed:', error);
+      next(new Error('Não foi possível iniciar sessão.'));
+    }
   });
 
   io.on('connection', (socket) => {
     const watchedActivities = new Set();
+    socket.join(`user:${socket.data.user.id}`);
 
     socket.on('activity:watch', async (payload, callback) => {
       if (!isObject(payload) || typeof payload.activityId !== 'string' || !mongoose.isValidObjectId(payload.activityId)) {

@@ -7,6 +7,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler, HttpError } from '../middleware/errors.js';
 
 const router = Router();
+const DELETED_USER_NAME = 'Utilizador removido';
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 function requiredText(value, field, maxLength) {
@@ -70,16 +71,38 @@ async function findActivity(id) {
   return activity;
 }
 
+const accountNamePaths = [
+  { path: 'organizer', select: 'name isDeleted' },
+  { path: 'participants', select: 'name isDeleted' }
+];
+
+function activityWithAccountNames(activity) {
+  const data = activity.toObject({ depopulate: true });
+  const participantIds = data.participants;
+  return {
+    ...data,
+    organizerName: activity.organizer?.isDeleted || !activity.organizer
+      ? DELETED_USER_NAME
+      : activity.organizer.name,
+    participantNames: activity.participants.map((participant, index) => ({
+      id: participantIds[index],
+      name: participant?.isDeleted || !participant ? DELETED_USER_NAME : participant.name
+    }))
+  };
+}
+
 // GET /api/activities
 router.get('/', asyncHandler(async (req, res) => {
   const activities = await Activity.find();
-  res.json({ activities });
+  const populated = await Activity.populate(activities, accountNamePaths);
+  res.json({ activities: populated.map(activityWithAccountNames) });
 }));
 
 // GET /api/activities/:id
 router.get('/:id', asyncHandler(async (req, res) => {
   const activity = await findActivity(req.params.id);
-  res.json({ activity });
+  const populated = await Activity.populate(activity, accountNamePaths);
+  res.json({ activity: activityWithAccountNames(populated) });
 }));
 
 // GET /api/activities/:id/messages
@@ -89,13 +112,20 @@ router.get('/:id/messages', requireAuth, asyncHandler(async (req, res) => {
     throw new HttpError(403, 'Só os participantes podem consultar a conversa.');
   }
 
-  const messages = await Message.find({ activity: activity._id }).sort({ createdAt: 1 });
+  const messages = await Message.find({ activity: activity._id })
+    .sort({ createdAt: 1 })
+    .populate('sender', 'name isDeleted');
   res.json({
     messages: messages.map((message) => ({
       id: message._id,
       activityId: message.activity,
       content: message.content,
-      sender: { id: message.sender, name: message.senderName },
+      sender: {
+        id: message.sender?._id || message.sender,
+        name: message.sender?.isDeleted || !message.sender
+          ? DELETED_USER_NAME
+          : message.senderName || message.sender.name
+      },
       createdAt: message.createdAt
     }))
   });
