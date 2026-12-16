@@ -84,6 +84,38 @@ router.get('/:id', asyncHandler(async (req, res) => {
   res.json({ trail });
 }));
 
+// POST /api/trails/:id/reports { status, comment? }
+router.post('/:id/reports', requireAuth, asyncHandler(async (req, res) => {
+  if (!isObject(req.body)) throw new HttpError(400, 'Indique o estado do percurso.');
+  const statuses = new Set(['transitavel', 'cuidado', 'intransitavel']);
+  if (!statuses.has(req.body.status)) throw new HttpError(400, 'Estado do percurso inválido.');
+
+  let comment = '';
+  if (req.body.comment !== undefined) {
+    if (typeof req.body.comment !== 'string') throw new HttpError(400, 'O comentário tem de ser texto.');
+    comment = req.body.comment.trim();
+    if (comment.length > 500) throw new HttpError(400, 'O comentário pode ter no máximo 500 caracteres.');
+  }
+
+  const trail = await Trail.findByIdAndUpdate(
+    req.params.id,
+    {
+      $push: {
+        reports: {
+          status: req.body.status,
+          comment,
+          reportedBy: req.user.id
+        }
+      }
+    },
+    { new: true, runValidators: true }
+  );
+  if (!trail) throw new HttpError(404, 'Percurso não encontrado.');
+
+  req.app.get('io').emit('trail:updated', trail);
+  res.status(201).json({ trail });
+}));
+
 // POST /api/trails
 router.post('/', requireAuth, asyncHandler(async (req, res) => {
   const trail = await Trail.create({ ...cleanTrail(req.body), createdBy: req.user.id });

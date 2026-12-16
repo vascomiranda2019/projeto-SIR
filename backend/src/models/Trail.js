@@ -17,6 +17,15 @@ const locationSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const trailReportSchema = new mongoose.Schema(
+  {
+    status: { type: String, required: true, enum: ['transitavel', 'cuidado', 'intransitavel'] },
+    comment: { type: String, trim: true, maxlength: 500, default: '' },
+    reportedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
+  },
+  { timestamps: true }
+);
+
 const trailSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 100 },
@@ -33,6 +42,7 @@ const trailSchema = new mongoose.Schema(
     startLocation: { type: locationSchema, required: true },
     endLocation: { type: locationSchema, required: true },
     routeCoordinates: { type: [pointSchema], default: [] },
+    reports: { type: [trailReportSchema], default: [] },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
   },
   { timestamps: true }
