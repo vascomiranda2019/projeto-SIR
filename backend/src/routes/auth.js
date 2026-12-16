@@ -2,6 +2,7 @@
 // Todas as respostas de erro têm o formato { error: 'mensagem' } (ver middleware/errors.js).
 
 import { Router } from 'express';
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { rateLimit } from 'express-rate-limit';
 import User, { PASSWORD_MIN, PASSWORD_MAX_BYTES } from '../models/User.js';
@@ -80,7 +81,10 @@ router.post('/login', attemptsLimit, asyncHandler(async (req, res) => {
   if (!isText(email) || !isText(password) || !email.trim() || !password) {
     throw new HttpError(400, 'Email e palavra-passe são obrigatórios.');
   }
-  const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+passwordHash');
+  const user = await User.findOne({
+    email: email.trim().toLowerCase(),
+    isDeleted: { $ne: true }
+  }).select('+passwordHash');
   const valid = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
   if (!user || !valid) throw new HttpError(401, 'Email ou palavra-passe incorretos.');
   res.json(session(user));
@@ -119,7 +123,12 @@ router.put('/password', requireAuth, attemptsLimit, asyncHandler(async (req, res
 // Exige a palavra-passe, para não ser feito por engano ou com um token roubado.
 router.delete('/me', requireAuth, attemptsLimit, asyncHandler(async (req, res) => {
   const user = await userWithPassword(req.user.id, req.body.password);
-  await user.deleteOne();
+  user.name = 'Utilizador removido';
+  user.email = `deleted-${user._id.toString()}@removed.invalid`;
+  user.passwordHash = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
+  user.isDeleted = true;
+  await user.save();
+  req.app.get('io').in(`user:${user._id.toString()}`).disconnectSockets(true);
   res.status(204).end();
 }));
 
