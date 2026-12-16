@@ -10,13 +10,14 @@ A informação sobre itinerários outdoor, o seu estado atual, as condições me
 ## Estado do desenvolvimento
 | Parte | Conteúdo | Estado |
 |---|---|---|
-| 1 | Servidor, contas e gestão de utilizadores, tratamento de erros, deployment | Neste repositório |
+| 1 | Servidor, contas e gestão de utilizadores, tratamento de erros, deployment | Concluída |
 | 2 | Percursos, reportes de estado, atividades de grupo, meteorologia, tempo real | Em desenvolvimento |
 | 3 | Frontend: mapa, listas, formulários, conversa e alertas | Em desenvolvimento |
 
 ## Funcionalidades implementadas
 - **Contas:** registo, início de sessão e sessão persistente com JWT.
 - **Gestão de utilizadores:** consultar a conta, alterar o nome, alterar a palavra-passe e apagar a conta.
+- **Percursos e atividades (Parte 2):** percursos com reportes de estado, atividades de grupo (criar, inscrever, sair e cancelar), meteorologia e conversa em tempo real por atividade.
 - **Segurança:** palavras-passe guardadas só como hash (bcrypt), limite de tentativas falhadas, validação de todos os dados de entrada e erros sempre em JSON.
 
 ## Stack
@@ -34,10 +35,11 @@ backend/
     app.js          cria o Express e o Socket.IO
     server.js       liga ao MongoDB e arranca o servidor
     config/         variáveis de ambiente
-    models/         User
-    routes/         auth
+    models/         User, Trail, Activity, Message
+    routes/         auth, trails, activities, weather
+    sockets/        eventos de tempo real (Socket.IO)
     middleware/     autenticação e tratamento de erros
-  scripts/seed.js   contas de demonstração
+  scripts/seed.js   dados de demonstração de Viana do Castelo
   test/             testes de integração
 docs/               documentação por fase, evidências e uso de IA
 render.yaml         configuração do deployment no Render
@@ -50,13 +52,13 @@ render.yaml         configuração do deployment no Render
 cp .env.example .env        # preencher JWT_SECRET e SEED_PASSWORD
 cd backend
 npm install
-npm run seed                # opcional: cria 3 contas de demonstração
+npm run seed                # opcional: cria dados de demonstração
 npm run dev                 # http://localhost:3000/api/health
 ```
 
 As contas de demonstração são `ana@example.com`, `rui@example.com` e `tiago@example.com`, com a palavra-passe definida em `SEED_PASSWORD`.
 
-O `seed` apaga as contas existentes. Por segurança, só corre numa base de dados local (`localhost` ou `127.0.0.1`). Para o correr noutra, é preciso `npm run seed -- --force`.
+O `seed` apaga os dados existentes (contas, percursos, atividades e mensagens). Por segurança, só corre numa base de dados local (`localhost` ou `127.0.0.1`). Para o correr noutra, é preciso `npm run seed -- --force`.
 
 ### Variáveis de ambiente
 | Variável | Obrigatória | Descrição |
@@ -69,7 +71,7 @@ O `seed` apaga as contas existentes. Por segurança, só corre numa base de dado
 | `SEED_PASSWORD` | Só para o seed | Palavra-passe das contas de demonstração (6 a 72 caracteres). |
 
 ## Testes
-Os testes de integração cobrem o registo, o login, a validação dos dados, a gestão de utilizadores e o limite de tentativas. Usam uma base de dados à parte, cujo nome tem de conter `test`.
+Os testes de integração cobrem as contas (registo, login, validação, gestão de utilizadores e limite de tentativas) e a integração com a Parte 2. Usam uma base de dados à parte, cujo nome tem de conter `test`.
 
 Linux e macOS:
 ```bash
@@ -96,6 +98,8 @@ A sessão é enviada no cabeçalho `Authorization: Bearer <token>`. Todos os err
 | PUT | `/api/auth/password` | sim | `{ currentPassword, newPassword }` | `200 { token, user }` |
 | DELETE | `/api/auth/me` | sim | `{ password }` | `204` |
 
+As rotas de percursos (`/api/trails`), atividades (`/api/activities`) e meteorologia (`/api/weather`), e os eventos de tempo real, são da Parte 2.
+
 Códigos de erro: `400` dados inválidos, `401` sem sessão ou credenciais erradas, `403` palavra-passe atual errada, `404` rota inexistente, `409` email já registado, `413` pedido demasiado grande, `429` demasiadas tentativas falhadas.
 
 **Regras de validação:** nome com 1 a 60 caracteres; email com formato válido, guardado em minúsculas e sem espaços; palavra-passe com 6 a 72 caracteres. O limite de tentativas é de 20 pedidos falhados por IP em 15 minutos, no registo, no login, na mudança de palavra-passe e no apagar da conta.
@@ -108,10 +112,11 @@ O ficheiro `render.yaml` configura o serviço no [Render](https://render.com). A
 3. Preencher `MONGODB_URI` com a connection string do Atlas e `CLIENT_URL` com o URL do frontend.
 4. Confirmar que `https://<nome>.onrender.com/api/health` responde `{"status":"ok"}`.
 
+Cada merge na `main` faz um novo deploy automático. No plano gratuito, o serviço adormece ao fim de alguns minutos sem uso e o primeiro pedido demora 30 a 60 segundos.
+
 ## Limitações conhecidas
 - O token de sessão vale 7 dias e não pode ser revogado: terminar a sessão apaga-o só no cliente, e mudar a palavra-passe não invalida tokens já emitidos.
 - O registo indica se um email já tem conta (necessário para o utilizador perceber o erro).
-- Apagar uma conta não apaga ainda os percursos e as atividades criados por ela (Parte 2).
 
 ## Fluxo de trabalho
 Ver [CONTRIBUTING.md](CONTRIBUTING.md): uma branch por funcionalidade e integração por Pull Request.
@@ -127,12 +132,12 @@ Ver [CONTRIBUTING.md](CONTRIBUTING.md): uma branch por funcionalidade e integra�
 Evidências de envolvimento da comunidade: [docs/evidencias](docs/evidencias) · Uso de IA: [docs/uso-ia](docs/uso-ia/README.md)
 
 ## Demo
-- URL: https://vianaunbound.onrender.com (API: [/api/health](https://vianaunbound.onrender.com/api/health))
+- API: https://vianaunbound.onrender.com/api/health
 - Credenciais de teste: _a definir_
 
 ## Equipa
 | Nome | Nº | GitHub |
 |---|---|---|
-| Vasco Miranda | | |
-| | | |
-| | | |
+| Vasco Miranda | | [vascomiranda2019](https://github.com/vascomiranda2019) |
+| Daniel Sousa | | [DanielSousa123](https://github.com/DanielSousa123) |
+| Hugo | | [its-hugo](https://github.com/its-hugo) |
