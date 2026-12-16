@@ -26,7 +26,7 @@ A informação sobre itinerários outdoor, o seu estado atual, as condições me
 | Backend | Node.js + Express (API RESTful) |
 | Base de dados | MongoDB (Mongoose) |
 | Tempo real | Socket.IO |
-| Frontend | A definir pela Parte 3 (o pitch prevê Ionic) |
+| Frontend | Ionic (Parte 3) |
 
 ## Estrutura do repositório
 ```
