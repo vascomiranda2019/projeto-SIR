@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Router } from 'express';
 import Activity from '../models/Activity.js';
+import Message from '../models/Message.js';
 import Trail from '../models/Trail.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler, HttpError } from '../middleware/errors.js';
@@ -79,6 +80,25 @@ router.get('/', asyncHandler(async (req, res) => {
 router.get('/:id', asyncHandler(async (req, res) => {
   const activity = await findActivity(req.params.id);
   res.json({ activity });
+}));
+
+// GET /api/activities/:id/messages
+router.get('/:id/messages', requireAuth, asyncHandler(async (req, res) => {
+  const activity = await findActivity(req.params.id);
+  if (!hasParticipant(activity, req.user.id)) {
+    throw new HttpError(403, 'Só os participantes podem consultar a conversa.');
+  }
+
+  const messages = await Message.find({ activity: activity._id }).sort({ createdAt: 1 });
+  res.json({
+    messages: messages.map((message) => ({
+      id: message._id,
+      activityId: message.activity,
+      content: message.content,
+      sender: { id: message.sender, name: message.senderName },
+      createdAt: message.createdAt
+    }))
+  });
 }));
 
 // POST /api/activities { trailId, startsAt, meetingPoint, maxParticipants, description? }
