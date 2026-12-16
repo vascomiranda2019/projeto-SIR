@@ -11,6 +11,7 @@ import { config } from './config/env.js';
 import authRoutes from './routes/auth.js';
 import activityRoutes from './routes/activities.js';
 import trailRoutes from './routes/trails.js';
+import { registerSockets } from './sockets/index.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
 const require = createRequire(import.meta.url);
@@ -24,7 +25,7 @@ export function createServer() {
   const server = http.createServer(app);
   const io = new Server(server, { cors: { origin: config.clientUrl } });
   app.set('io', io);
-  // A Parte 2 regista aqui os eventos de tempo real (registerSockets)
+  registerSockets(io);
 
   app.use(cors({ origin: config.clientUrl }));
   app.use(express.json({ limit: '100kb' }));
