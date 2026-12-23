@@ -27,7 +27,8 @@ const activitySchema = new mongoose.Schema(
         message: 'Os participantes têm de incluir o organizador e respeitar o limite.'
       }
     },
-    status: { type: String, enum: ['scheduled', 'cancelled'], default: 'scheduled' }
+    status: { type: String, enum: ['scheduled', 'cancelled'], default: 'scheduled' },
+    cancellationReason: { type: String, trim: true, maxlength: 500, default: '' }
   },
   { timestamps: true }
 );

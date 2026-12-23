@@ -223,17 +223,18 @@ router.post('/:id/leave', requireAuth, asyncHandler(async (req, res) => {
   res.json({ activity: updated });
 }));
 
-// POST /api/activities/:id/cancel
+// POST /api/activities/:id/cancel { reason }
 router.post('/:id/cancel', requireAuth, asyncHandler(async (req, res) => {
   const activity = await findActivity(req.params.id);
   if (activity.organizer.toString() !== req.user.id) {
     throw new HttpError(403, 'Só o organizador pode cancelar a atividade.');
   }
   if (activity.status !== 'scheduled') throw new HttpError(409, 'A atividade já foi cancelada.');
+  const reason = requiredText(req.body?.reason, 'o motivo do cancelamento', 500);
 
   const cancelled = await Activity.findOneAndUpdate(
     { _id: req.params.id, organizer: req.user.id, status: 'scheduled' },
-    { $set: { status: 'cancelled' } },
+    { $set: { status: 'cancelled', cancellationReason: reason } },
     { new: true, runValidators: true }
   );
   if (!cancelled) throw new HttpError(409, 'A atividade já foi cancelada.');
