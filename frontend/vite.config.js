@@ -6,7 +6,8 @@ export default defineConfig({
   plugins: [svelte()],
   server: {
     proxy: {
-      '/api': process.env.VIANA_API_TARGET || 'https://vianaunbound.onrender.com'
+      '/api': process.env.VIANA_API_TARGET || 'https://vianaunbound.onrender.com',
+      '/socket.io': {target:process.env.VIANA_API_TARGET || 'https://vianaunbound.onrender.com', ws:true, changeOrigin:true}
     }
   }
 })

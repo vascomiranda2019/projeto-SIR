@@ -1,10 +1,10 @@
 <script>
   import Icon from './Icon.svelte'
   import { trailType, typeInfo } from './data.js'
-  let { trails = [], selected = '', onselect = () => {} } = $props()
+  let { trails = [], selected = '', onselect = () => {}, pickMode = false, onpick = () => {} } = $props()
   let width = $state(900), height = $state(700), zoom = $state(12)
   let center = $state({ latitude: 41.705, longitude: -8.815 })
-  let origin = null, dragging = $state(false), tileError = $state(false)
+  let origin = null, dragging = $state(false), tileError = $state(false), picked = $state(null)
   const world = z => 256 * 2 ** z
   function project(p, z) {
     const lat = Math.max(-85, Math.min(85, p.latitude)) * Math.PI / 180
@@ -15,6 +15,7 @@
       latitude: Math.atan(Math.sinh(Math.PI * (1 - 2 * Math.max(0, Math.min(world(z), y)) / world(z)))) * 180 / Math.PI }
   }
   let centerPixel = $derived(project(center, zoom))
+  let pickedScreen = $derived(picked ? screen(picked) : null)
   let left = $derived(centerPixel[0] - width / 2), top = $derived(centerPixel[1] - height / 2)
   let tiles = $derived.by(() => {
     const list = [], n = 2 ** zoom
@@ -42,15 +43,39 @@
     if (!origin) return
     center = unproject(origin[2] - e.clientX + origin[0], origin[3] - e.clientY + origin[1], zoom)
   }
-  function up() { origin = null; dragging = false }
+  function up(e) {
+    if (origin && pickMode && Math.hypot(e.clientX-origin[0], e.clientY-origin[1]) < 7) {
+      const rect = e.currentTarget.getBoundingClientRect()
+      picked = unproject(left + (e.clientX-rect.left) * width/rect.width, top + (e.clientY-rect.top) * height/rect.height, zoom)
+      onpick(picked)
+    }
+    origin = null; dragging = false
+  }
   function changeZoom(delta) { zoom = Math.max(3, Math.min(18, zoom + delta)); tileError = false }
+  function wheel(e) {
+    e.preventDefault()
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = (e.clientX-rect.left) * width/rect.width
+    const y = (e.clientY-rect.top) * height/rect.height
+    const nextZoom = Math.max(3, Math.min(18, zoom + (e.deltaY < 0 ? 1 : -1)))
+    if (nextZoom === zoom) return
+    const point = unproject(left + x, top + y, zoom)
+    const [px,py] = project(point, nextZoom)
+    center = unproject(px - x + width/2, py - y + height/2, nextZoom)
+    zoom = nextZoom; tileError = false
+  }
   export function focusTrail(t) {
     if (t?.startLocation) { center = t.startLocation; zoom = 13; tileError = false }
+  }
+  export function focusPoint(point) {
+    if (point && Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) {
+      center = point; zoom = 14; tileError = false
+    }
   }
   function reset() { center = { latitude: 41.705, longitude: -8.815 }; zoom = 12; tileError = false }
 </script>
 <div class="map-frame geo-map" bind:clientWidth={width} bind:clientHeight={height}>
-  <svg class={['map-canvas', {dragging}]} viewBox="0 0 {width} {height}" role="application" aria-label="Mapa geográfico interativo" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+  <svg class={['map-canvas', {dragging, 'pick-mode':pickMode}]} viewBox="0 0 {width} {height}" role="application" aria-label={pickMode ? 'Selecionar ponto no mapa' : 'Mapa geográfico interativo'} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel}>
     {#each tiles as tile (`${zoom}/${tile.x}/${tile.y}`)}
       <image href="https://tile.openstreetmap.org/{zoom}/{tile.tx}/{tile.y}.png" x={tile.px} y={tile.py} width="256" height="256" onerror={() => tileError = true}/>
     {/each}
@@ -65,6 +90,9 @@
         </g>
       {/if}
     {/each}
+    {#if pickedScreen}
+      <g transform="translate({pickedScreen[0]} {pickedScreen[1]})" pointer-events="none"><circle r="19" fill="#c33d43" opacity=".17"/><path d="M0 5C-3 0-12-7-12-16a12 12 0 1 1 24 0C12-7 3 0 0 5Z" fill="#c33d43" stroke="white" stroke-width="2"/><circle cy="-16" r="4" fill="white"/></g>
+    {/if}
   </svg>
   <div class="map-controls">
     <button aria-label="Aproximar" onclick={() => changeZoom(1)}><Icon name="plus" size={18}/></button>

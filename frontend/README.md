@@ -25,8 +25,10 @@ O backend precisa de uma instância MongoDB disponível. Sem ligação à API, o
 - Percursos guardados neste navegador.
 - Em demonstração, criação e cancelamento de atividades locais, inscrição e conversa local.
 - Formulários de criação de percursos e atividades e de relato de estado.
+- Seleção de partida, chegada e local da atividade no mapa.
+- Conversa de grupo em tempo real nas atividades, para participantes com sessão iniciada.
 
-Os formulários de criação e relato enviam dados para a API quando ligada. A API exige uma sessão para estas operações e o frontend ainda não tem ecrã de entrada. Sem sessão, a API pode recusar a submissão. As restantes ações de escrita em atividades e conversas continuam limitadas à demonstração. Os tipos de percurso são inferidos pelo nome quando o backend não fornece uma categoria.
+Os formulários de criação e relato enviam dados para a API quando ligada. A criação e a conversa utilizam a sessão do frontend. As atividades podem ficar sem percurso e guardam o ponto escolhido no mapa. Os tipos de percurso são inferidos pelo nome quando o backend não fornece uma categoria.
 
 O cancelamento pede um motivo obrigatório. O endpoint `POST /api/activities/:id/cancel` recebe `{ "reason": "..." }` e devolve a atividade com `cancellationReason`. O motivo tem até 500 caracteres.
 

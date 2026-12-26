@@ -19,8 +19,23 @@ function requiredText(value, field, maxLength) {
 
 function cleanActivity(body) {
   if (!isObject(body)) throw new HttpError(400, 'Indique os dados da atividade.');
-  if (typeof body.trailId !== 'string' || !mongoose.isValidObjectId(body.trailId)) {
-    throw new HttpError(400, 'Identificador do percurso inválido.');
+  let trailId = null;
+  if (body.trailId !== undefined && body.trailId !== null && body.trailId !== '') {
+    if (typeof body.trailId !== 'string' || !mongoose.isValidObjectId(body.trailId)) {
+      throw new HttpError(400, 'Identificador do percurso inválido.');
+    }
+    trailId = body.trailId;
+  }
+  let location;
+  if (body.location !== undefined) {
+    if (!isObject(body.location)) throw new HttpError(400, 'Selecione um ponto de encontro válido.');
+    location = {
+      latitude: boundedNumber(body.location.latitude, 'a latitude do ponto de encontro', -90, 90),
+      longitude: boundedNumber(body.location.longitude, 'a longitude do ponto de encontro', -180, 180)
+    };
+    if (body.location.name !== undefined) {
+      location.name = requiredText(body.location.name, 'o nome do ponto de encontro', 150);
+    }
   }
   if (typeof body.startsAt !== 'string' || !body.startsAt.trim()) {
     throw new HttpError(400, 'Indique a data e hora da atividade.');
@@ -46,7 +61,8 @@ function cleanActivity(body) {
   }
 
   return {
-    trailId: body.trailId,
+    trailId,
+    location,
     description,
     startsAt,
     meetingPoint: requiredText(body.meetingPoint, 'o ponto de encontro', 150),
@@ -131,18 +147,19 @@ router.get('/:id/messages', requireAuth, asyncHandler(async (req, res) => {
   });
 }));
 
-// POST /api/activities { trailId, startsAt, meetingPoint, maxParticipants, description? }
+// POST /api/activities { trailId?, startsAt, meetingPoint, location?, maxParticipants, description? }
 router.post('/', requireAuth, asyncHandler(async (req, res) => {
   const input = cleanActivity(req.body);
-  const trail = await Trail.findById(input.trailId);
-  if (!trail) throw new HttpError(404, 'Percurso não encontrado.');
+  const trail = input.trailId ? await Trail.findById(input.trailId) : null;
+  if (input.trailId && !trail) throw new HttpError(404, 'Percurso não encontrado.');
 
   const activity = await Activity.create({
-    trail: trail._id,
+    trail: trail?._id || null,
     organizer: req.user.id,
     description: input.description,
     startsAt: input.startsAt,
     meetingPoint: input.meetingPoint,
+    location: input.location,
     maxParticipants: input.maxParticipants,
     participants: [req.user.id]
   });

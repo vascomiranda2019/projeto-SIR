@@ -1,5 +1,6 @@
 <script>
   import Icon from './Icon.svelte'
+  import GeoMap from './GeoMap.svelte'
   let { kind, trails = [], initialTrail = '', demo = false, onsave, onclose } = $props()
   let busy = $state(false), error = $state('')
   let name = $state(''), description = $state(''), difficulty = $state('facil')
@@ -8,8 +9,9 @@
   let endName = $state(''), endLat = $state(''), endLng = $state(''), points = $state('')
   let trailId = $state(''), startsAt = $state(''), meetingPoint = $state(''), maxParticipants = $state(12)
   let status = $state('transitavel'), comment = $state('')
+  let pickerTarget = $state(''), meetingLocation = $state(null)
   import { onMount } from 'svelte'
-  onMount(() => { trailId = initialTrail || trails[0]?._id || '' })
+  onMount(() => { trailId = initialTrail || '' })
   const titles = {trail:'Criar percurso', activity:'Criar atividade', report:'Reportar estado'}
   function coordinate(lat, lng) {
     const latitude = Number(lat), longitude = Number(lng)
@@ -35,9 +37,10 @@
           routeCoordinates:[start, ...intermediate, end]}
         if (!payload.name || !payload.description || !payload.startLocation.name || !payload.endLocation.name) throw new Error('Preenche os campos de texto obrigatórios.')
       } else if (kind === 'activity') {
-        if (!name.trim() || !meetingPoint.trim() || !trailId || !startsAt || new Date(startsAt).getTime() <= Date.now()) throw new Error('Indica o nome, percurso, ponto de encontro e uma data futura.')
-        payload = {trailId, startsAt:new Date(startsAt).toISOString(), meetingPoint:meetingPoint.trim(),
-          maxParticipants:Number(maxParticipants), description:[name.trim(), description.trim()].filter(Boolean).join('\n')}
+        if (!name.trim() || !meetingLocation || !startsAt || new Date(startsAt).getTime() <= Date.now()) throw new Error('Indica o nome, ponto no mapa e uma data futura.')
+        const pointName = meetingPoint.trim() || ('Ponto ' + meetingLocation.latitude.toFixed(5) + ', ' + meetingLocation.longitude.toFixed(5))
+        payload = {trailId:trailId || null, startsAt:new Date(startsAt).toISOString(), meetingPoint:pointName,
+          location:meetingLocation, maxParticipants:Number(maxParticipants), description:[name.trim(), description.trim()].filter(Boolean).join(String.fromCharCode(10))}
       } else {
         if (!trailId) throw new Error('Escolhe um percurso.')
         payload = {status, comment:comment.trim()}
@@ -47,6 +50,20 @@
       onclose()
     } catch (e) { error = e.message || 'Não foi possível guardar.' }
     finally { busy = false }
+  }
+  function choosePoint(point) {
+    const lat = point.latitude.toFixed(5), lng = point.longitude.toFixed(5)
+    if (pickerTarget === 'start') {
+      startLat = lat; startLng = lng
+      if (!startName.trim()) startName = 'Ponto ' + lat + ', ' + lng
+    } else if (pickerTarget === 'end') {
+      endLat = lat; endLng = lng
+      if (!endName.trim()) endName = 'Ponto ' + lat + ', ' + lng
+    } else {
+      meetingLocation = {latitude:point.latitude, longitude:point.longitude}
+      if (!meetingPoint.trim()) meetingPoint = 'Ponto ' + lat + ', ' + lng
+    }
+    pickerTarget = ''
   }
 </script>
 <div class="overlay modal-overlay" role="presentation" onclick={e => { if (e.target === e.currentTarget && !busy) onclose() }}>
@@ -65,21 +82,27 @@
         </div>
         <fieldset><legend>Partida</legend>
           <label>Local<input bind:value={startName} maxlength="100" required/></label>
+          <button type="button" class="secondary map-pick-button" onclick={() => pickerTarget = 'start'}><Icon name="pin" size={16}/> Escolher partida no mapa</button>
           <div class="form-grid"><label>Latitude<input type="number" step="any" min="-90" max="90" bind:value={startLat} required/></label><label>Longitude<input type="number" step="any" min="-180" max="180" bind:value={startLng} required/></label></div>
         </fieldset>
         <fieldset><legend>Chegada</legend>
           <label>Local<input bind:value={endName} maxlength="100" required/></label>
+          <button type="button" class="secondary map-pick-button" onclick={() => pickerTarget = 'end'}><Icon name="pin" size={16}/> Escolher chegada no mapa</button>
           <div class="form-grid"><label>Latitude<input type="number" step="any" min="-90" max="90" bind:value={endLat} required/></label><label>Longitude<input type="number" step="any" min="-180" max="180" bind:value={endLng} required/></label></div>
         </fieldset>
         <label>Pontos intermédios (opcional)<textarea bind:value={points} placeholder="Uma linha por ponto: 41.69, -8.83"></textarea></label>
       {:else}
-        <label>Percurso<select bind:value={trailId} required disabled={kind === 'report' || !trails.length}>
-          {#each trails as t}<option value={t._id}>{t.name}</option>{/each}
-        </select></label>
+        {#if kind === 'report'}
+          <label>Percurso<select bind:value={trailId} required disabled={!trails.length}>{#each trails as t}<option value={t._id}>{t.name}</option>{/each}</select></label>
+        {:else}
+          <label>Percurso (opcional)<select bind:value={trailId}><option value="">Sem percurso associado</option>{#each trails as t}<option value={t._id}>{t.name}</option>{/each}</select></label>
+        {/if}
         {#if kind === 'activity'}
           <label>Nome da atividade<input bind:value={name} maxlength="100" required/></label>
           <label>Data e hora<input type="datetime-local" bind:value={startsAt} required/></label>
-          <label>Ponto de encontro<input bind:value={meetingPoint} maxlength="150" required/></label>
+          <label>Nome do local (opcional)<input bind:value={meetingPoint} maxlength="150" placeholder="O nome do local, se souberes"/></label>
+          <button type="button" class="secondary map-pick-button" onclick={() => pickerTarget = 'activity'}><Icon name="pin" size={16}/> {meetingLocation ? 'Alterar ponto no mapa' : 'Selecionar ponto no mapa'}</button>
+          {#if meetingLocation}<small class="picked-coords">Local selecionado · {meetingLocation.latitude.toFixed(5)}, {meetingLocation.longitude.toFixed(5)}</small>{/if}
           <label>Máximo de participantes<input type="number" min="1" max="1000" bind:value={maxParticipants} required/></label>
           <label>Descrição (opcional)<textarea bind:value={description} maxlength="1800"></textarea></label>
         {:else}
@@ -92,3 +115,12 @@
     </form>
   </div>
 </div>
+{#if pickerTarget}
+  <div class="overlay map-picker-overlay" role="presentation">
+    <div class="map-picker-panel" role="dialog" aria-modal="true" aria-label="Selecionar local no mapa">
+      <div class="alert-head"><div><h2>Selecionar local</h2><small>Clica no ponto pretendido. Arrasta o mapa para navegar.</small></div><button class="icon-button" aria-label="Fechar mapa" onclick={() => pickerTarget = ''}><Icon name="close"/></button></div>
+      <div class="map-picker"><GeoMap {trails} pickMode onpick={choosePoint}/></div>
+      <div class="button-row"><button type="button" class="secondary" onclick={() => pickerTarget = ''}>Voltar ao formulário</button></div>
+    </div>
+  </div>
+{/if}

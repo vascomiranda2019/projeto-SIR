@@ -4,6 +4,7 @@
   import SchematicMap from './lib/Map.svelte'
   import GeoMap from './lib/GeoMap.svelte'
   import DataForm from './lib/DataForm.svelte'
+  import ActivityChat from './lib/ActivityChat.svelte'
   import AuthForm from './lib/AuthForm.svelte'
   import { loadSession, storeSession, clearSession } from './lib/session.js'
   import { demoTrails, demoActivities, typeInfo, difficultyLabel, trailType, trailStatus, statusClass, formatDate, duration } from './lib/data.js'
@@ -17,6 +18,7 @@
   let detailWeather = $state(null)
   let notifications = $state([]), unread = $state(0), lastSnapshot = null
   let formKind = $state(''), formTrail = $state(''), demoJoined = $state([]), demoCreated = $state([]), demoMessages = $state({}), message = $state('')
+  let activityFilter = $state('upcoming')
   let demoTrailData = $state(demoTrails)
   let cancelId = $state(''), cancelReason = $state(''), cancelError = $state('')
   let mapView = $state('auto')
@@ -33,6 +35,8 @@
     return result
   })
   let reports = $derived(trails.flatMap(t => (t.reports || []).map(r => ({...r, trail:t}))).sort((a,b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)))
+  const activityState = a => a.status === 'cancelled' ? 'cancelled' : new Date(a.startsAt).getTime() <= Date.now() ? 'past' : 'upcoming'
+  let visibleActivities = $derived(activities.filter(a => activityFilter === 'all' || activityState(a) === activityFilter))
   $effect(() => {
     if (filtered.length && !filtered.some(t => t._id === selectedId)) selectedId = filtered[0]._id
   })
@@ -133,7 +137,10 @@
     storeSession(next); session = next; authOpen = false
     if (pendingForm) { openForm(...pendingForm); pendingForm = null }
   }
-  function logout() { clearSession(); session = null }
+  function logout() {
+    clearSession(); session = null
+    if (page === 'atividades' && activityId) navigate('mapa')
+  }
   function closeAuth() { authOpen = false; pendingForm = null }
   // Confirma que o token guardado ainda é válido
   async function checkSession() {
@@ -146,7 +153,7 @@
   }
   function openForm(kind, id = '') {
     if (mode !== 'demo' && !session) { pendingForm = [kind, id]; authOpen = true; return }
-    formTrail = id || selectedId || trails[0]?._id || ''
+    formTrail = id || (kind === 'activity' || kind === 'trail' ? '' : selectedId || trails[0]?._id || '')
     formKind = kind
   }
   async function saveForm(kind, payload, title) {
@@ -191,7 +198,8 @@
     persistDemo()
   }
   let acting = $state(false), actionError = $state('')
-  const joined = a => !!session && (a.participants || []).includes(session.user.id)
+  const sessionUserId = $derived(String(session?.user?.id || session?.user?._id || ''))
+  const joined = a => !!sessionUserId && (a.participants || []).some(person => String(typeof person === 'object' ? person?._id : person) === sessionUserId)
   const upcoming = a => a.status === 'scheduled' && new Date(a.startsAt).getTime() > Date.now()
   // Ações de participante na API: join, leave e cancel
   async function activityAction(id, action, body) {
@@ -238,6 +246,11 @@
     if (mode !== 'demo' || !message.trim() || !demoJoined.includes(activityId)) return
     demoMessages = {...demoMessages, [activityId]: [...(demoMessages[activityId] || []), message.trim()]}
     message = ''; persistDemo()
+  }
+  function sendDemoContent(content) {
+    if (mode !== 'demo' || !demoJoined.includes(activityId)) return
+    demoMessages = {...demoMessages, [activityId]: [...(demoMessages[activityId] || []), content]}
+    persistDemo()
   }
   function toggleSaved(id) {
     saved = saved.includes(id) ? saved.filter(s => s !== id) : [...saved,id]
@@ -344,7 +357,9 @@
       <div class="cards-grid">{#each filtered as t}<button class="large-card" onclick={() => openTrail(t._id)}><span class="card-art {trailType(t)}"><Icon name={typeInfo[trailType(t)].icon} size={44}/></span><span class="large-copy"><strong>{t.name}</strong><small>{String(t.distanceKm).replace('.', ',')} km · {difficultyLabel[t.difficulty]}</small><span class="badge {statusClass(t)}"><i></i>{trailStatus(t)}</span></span></button>{:else}<p>Sem percursos para mostrar.</p>{/each}</div>
     {:else if page === 'atividades' && activity}
       <button class="back" onclick={() => activityId = ''}>← Todas as atividades</button>
-      <div class="detail-grid"><section class="panel"><span class="eyebrow">ATIVIDADE DE GRUPO</span><h1>{activityName(activity)}</h1><p>{activity.description}</p><p><strong>Data</strong> · {formatDate(activity.startsAt)}</p><p><strong>Encontro</strong> · {activity.meetingPoint}</p><p><strong>Organizador</strong> · {activity.organizerName || '—'}</p><p><strong>Participantes</strong> · {(activity.participants?.length || 0) + (demoJoined.includes(activity._id) && !activity._id.startsWith('local-') ? 1 : 0)} / {activity.maxParticipants}</p><span class="badge {activity.status === 'cancelled' ? 'bad' : 'good'}"><i></i>{activity.status === 'cancelled' ? 'Cancelada' : 'Agendada'}</span><div class="button-row"><button class="secondary" onclick={() => openTrail(typeof activity.trail === 'object' ? activity.trail?._id : activity.trail)}>Ver percurso</button>
+      <div class="detail-grid"><section class="panel"><span class="eyebrow">ATIVIDADE DE GRUPO</span><h1>{activityName(activity)}</h1><p>{activity.description}</p><p><strong>Data</strong> · {formatDate(activity.startsAt)}</p><p><strong>Encontro</strong> · {activity.meetingPoint}</p>{#if Number.isFinite(activity.location?.latitude) && Number.isFinite(activity.location?.longitude)}<p><strong>Coordenadas</strong> · {activity.location.latitude.toFixed(5)}, {activity.location.longitude.toFixed(5)}</p>{/if}<p><strong>Organizador</strong> · {activity.organizerName || '—'}</p><p><strong>Participantes</strong> · {(activity.participants?.length || 0) + (demoJoined.includes(activity._id) && !activity._id.startsWith('local-') ? 1 : 0)} / {activity.maxParticipants}</p><span class={['badge',activityState(activity)==='cancelled'?'bad':activityState(activity)==='past'?'neutral':'good']}><i></i>{activityState(activity)==='cancelled'?'Cancelada':activityState(activity)==='past'?'Já passou':'Agendada'}</span><div class="button-row">
+        {#if activity.trail}<button class="secondary" onclick={() => openTrail(typeof activity.trail === 'object' ? activity.trail?._id : activity.trail)}>Ver percurso</button>{:else}<span class="badge neutral">Sem percurso associado</span>{/if}
+        {#if Number.isFinite(activity.location?.latitude) && Number.isFinite(activity.location?.longitude)}<button class="secondary" onclick={() => { navigate('mapa'); mapRef?.focusPoint(activity.location) }}><Icon name="pin" size={16}/> Ver local no mapa</button>{/if}
         {#if mode === 'demo' && activity.status === 'scheduled' && !activity._id.startsWith('local-') && new Date(activity.startsAt).getTime() > Date.now()}
           <button class="primary" disabled={!demoJoined.includes(activity._id) && activity.participants.length >= activity.maxParticipants} onclick={() => toggleJoin(activity)}>{demoJoined.includes(activity._id) ? 'Sair da atividade' : 'Vou participar'}</button>
         {/if}
@@ -352,7 +367,7 @@
           <button class="secondary" onclick={() => askCancel(activity)}>Cancelar atividade</button>
         {/if}
         {#if mode === 'live' && upcoming(activity)}
-          {#if session && activity.organizer === session.user.id}
+          {#if session && String(typeof activity.organizer === 'object' ? activity.organizer?._id : activity.organizer) === sessionUserId}
             <button class="secondary" onclick={() => askCancel(activity)}>Cancelar atividade</button>
           {:else}
             <button class="primary" disabled={acting || (!joined(activity) && (activity.participants?.length || 0) >= activity.maxParticipants)} onclick={() => participate(activity)}>{joined(activity) ? 'Sair da atividade' : 'Vou participar'}</button>
@@ -362,17 +377,17 @@
       {#if actionError}<p class="form-error" role="alert">{actionError}</p>{/if}
       {#if activity.status === 'cancelled'}<p><strong>Motivo do cancelamento</strong> · {activity.cancellationReason || 'Não indicado'}</p>{/if}
       </section>
-      <section class="panel"><h2>Conversa do grupo</h2>
-        {#if mode === 'demo' && demoJoined.includes(activity._id)}
-          <div class="messages">{#each demoMessages[activity._id] || [] as m}<div class="message">{m}</div>{:else}<p>Escreve a primeira mensagem.</p>{/each}</div>
-          <form class="message-form" onsubmit={sendDemoMessage}><input aria-label="Mensagem" placeholder="Escreve uma mensagem..." bind:value={message} maxlength="500" required/><button class="primary">Enviar</button></form>
-        {:else}
-          <p>{mode === 'demo' ? 'Participa na atividade de demonstração para abrir a conversa local.' : 'A conversa requer uma sessão de participante.'}</p>
-        {/if}
-      </section></div>
+      <ActivityChat activityId={activity._id} token={session?.token} participant={mode === 'demo' ? demoJoined.includes(activity._id) : joined(activity)} currentUserId={session?.user?.id} demo={mode === 'demo'} demoMessages={demoMessages[activity._id] || []} onsendDemo={sendDemoContent}/>
+      </div>
     {:else if page === 'atividades'}
       <div class="page-heading"><span class="eyebrow">EM GRUPO</span><h1>Atividades</h1><p>Encontra a próxima atividade ao ar livre.</p></div>
-      <div class="cards-grid">{#each activities as a}<button class="large-card activity-card" onclick={() => openActivity(a._id)}><span class="large-copy"><span class="badge {a.status === 'cancelled' ? 'bad' : 'good'}"><i></i>{a.status === 'cancelled' ? 'Cancelada' : 'Agendada'}</span><strong>{activityName(a)}</strong><small>{formatDate(a.startsAt)} · {a.meetingPoint}</small><small>{a.participants?.length || 0} / {a.maxParticipants} participantes</small></span></button>{:else}<p>Sem atividades disponíveis.</p>{/each}</div>
+      <div class="activity-filters" aria-label="Filtrar atividades">
+        <button class={['chip',{chosen:activityFilter==='upcoming'}]} onclick={() => activityFilter='upcoming'}>Próximas</button>
+        <button class={['chip',{chosen:activityFilter==='all'}]} onclick={() => activityFilter='all'}>Todas</button>
+        <button class={['chip',{chosen:activityFilter==='past'}]} onclick={() => activityFilter='past'}>Passadas</button>
+        <button class={['chip',{chosen:activityFilter==='cancelled'}]} onclick={() => activityFilter='cancelled'}>Canceladas</button>
+      </div>
+      <div class="cards-grid">{#each visibleActivities as a}<button class={['large-card','activity-card',{'past-card':activityState(a)==='past'}]} onclick={() => openActivity(a._id)}><span class="large-copy"><span class={['badge',activityState(a)==='cancelled'?'bad':activityState(a)==='past'?'neutral':'good']}><i></i>{activityState(a)==='cancelled'?'Cancelada':activityState(a)==='past'?'Já passou':'Agendada'}</span><strong>{activityName(a)}</strong><small>{formatDate(a.startsAt)} · {a.meetingPoint}</small><small>{a.participants?.length || 0} / {a.maxParticipants} participantes</small></span></button>{:else}<p>{activityFilter==='upcoming' ? 'Não há atividades futuras.' : 'Não há atividades nesta categoria.'}</p>{/each}</div>
     {:else if page === 'comunidade'}
       <div class="page-heading"><span class="eyebrow">COMUNIDADE</span><h1>Estado dos percursos</h1><p>Últimos relatos partilhados pela comunidade.</p></div>
       <section class="panel">{#each reports as r}<button class="list-link" onclick={() => openTrail(r.trail._id)}><strong>{r.trail.name}</strong><small>{r.comment || 'Estado atualizado'} · {trailStatus({status:r.status})}</small></button>{:else}<p>Ainda não existem relatos disponíveis.</p>{/each}</section>

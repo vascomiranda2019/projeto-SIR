@@ -2,11 +2,15 @@ import mongoose from 'mongoose';
 
 const activitySchema = new mongoose.Schema(
   {
-    trail: { type: mongoose.Schema.Types.ObjectId, ref: 'Trail', required: true },
+    trail: { type: mongoose.Schema.Types.ObjectId, ref: 'Trail', default: null },
     organizer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     description: { type: String, trim: true, maxlength: 2000, default: '' },
     startsAt: { type: Date, required: true },
     meetingPoint: { type: String, required: true, trim: true, maxlength: 150 },
+    location: {
+      latitude: { type: Number, min: -90, max: 90 },
+      longitude: { type: Number, min: -180, max: 180 }
+    },
     maxParticipants: {
       type: Number,
       required: true,
