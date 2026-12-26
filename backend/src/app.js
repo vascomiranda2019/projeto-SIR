@@ -40,7 +40,7 @@ export function createServer() {
 
   // O frontend é servido pelo mesmo servidor, o que simplifica o deployment
   app.use('/vendor/leaflet', express.static(path.dirname(require.resolve('leaflet/dist/leaflet.js'))));
-  app.use(express.static(path.join(config.root, 'frontend/public')));
+  app.use(express.static(path.join(config.root, 'frontend/dist')));
 
   app.use(errorHandler);
   return { app, server, io };
