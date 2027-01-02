@@ -2,6 +2,7 @@ import { Router } from 'express';
 import Trail from '../models/Trail.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler, HttpError } from '../middleware/errors.js';
+import { boundedNumber } from '../utils/validation.js';
 
 const router = Router();
 const difficulties = new Set(['facil', 'moderado', 'dificil']);
@@ -13,19 +14,6 @@ function requiredText(value, field, maxLength) {
   const text = value.trim();
   if (text.length > maxLength) throw new HttpError(400, `${field} pode ter no máximo ${maxLength} caracteres.`);
   return text;
-}
-
-function boundedNumber(value, field, min, max, integer = false) {
-  if (
-    typeof value !== 'number' ||
-    !Number.isFinite(value) ||
-    value < min ||
-    value > max ||
-    (integer && !Number.isInteger(value))
-  ) {
-    throw new HttpError(400, `Indique ${field} válido.`);
-  }
-  return value;
 }
 
 function cleanPoint(value, field) {

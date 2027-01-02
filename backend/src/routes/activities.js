@@ -5,6 +5,7 @@ import Message from '../models/Message.js';
 import Trail from '../models/Trail.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler, HttpError } from '../middleware/errors.js';
+import { boundedNumber } from '../utils/validation.js';
 
 const router = Router();
 const DELETED_USER_NAME = 'Utilizador removido';
@@ -17,7 +18,7 @@ function requiredText(value, field, maxLength) {
   return text;
 }
 
-function cleanActivity(body) {
+export function cleanActivity(body) {
   if (!isObject(body)) throw new HttpError(400, 'Indique os dados da atividade.');
   let trailId = null;
   if (body.trailId !== undefined && body.trailId !== null && body.trailId !== '') {
