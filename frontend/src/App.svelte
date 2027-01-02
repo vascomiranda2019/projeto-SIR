@@ -72,6 +72,40 @@
     if (!response.ok) throw new Error('API indisponível')
     return response.json()
   }
+  async function getWeather(latitude = 41.6934, longitude = -8.8329) {
+    const url = new URL('https://api.open-meteo.com/v1/forecast')
+    url.searchParams.set('latitude', String(latitude))
+    url.searchParams.set('longitude', String(longitude))
+    url.searchParams.set('daily', 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset')
+    url.searchParams.set('temperature_unit', 'celsius')
+    url.searchParams.set('wind_speed_unit', 'kmh')
+    url.searchParams.set('timezone', 'auto')
+    url.searchParams.set('forecast_days', '1')
+    const response = await fetch(url, { signal: AbortSignal.timeout(10000) })
+    if (!response.ok) throw new Error('Serviço meteorológico indisponível')
+    const data = await response.json()
+    const daily = data?.daily
+    if (!Array.isArray(daily?.time) || !daily.time.length) throw new Error('Previsão meteorológica inválida')
+    const value = (key, nullable = false) => {
+      const result = daily[key]?.[0]
+      if (nullable && result === null) return null
+      if (typeof result !== 'number' || !Number.isFinite(result)) throw new Error('Previsão meteorológica inválida')
+      return result
+    }
+    return {
+      date: daily.time[0],
+      latitude: data.latitude,
+      longitude: data.longitude,
+      timezone: data.timezone,
+      weatherCode: value('weather_code'),
+      temperatureMaxC: value('temperature_2m_max'),
+      temperatureMinC: value('temperature_2m_min'),
+      precipitationProbabilityMaxPercent: value('precipitation_probability_max', true),
+      windSpeedMaxKmh: value('wind_speed_10m_max'),
+      sunrise: daily.sunrise?.[0],
+      sunset: daily.sunset?.[0]
+    }
+  }
   async function load() {
     if (loading) return
     loading = true
@@ -94,7 +128,7 @@
     }
   }
   async function loadWeather() {
-    try { weather = (await get('/weather')).weather; weatherError = false }
+    try { weather = await getWeather(); weatherError = false }
     catch { weatherError = true }
   }
   $effect(() => {
@@ -102,8 +136,8 @@
     detailWeather = null
     if (!location || mode === 'demo') return
     let active = true
-    get('/weather?lat=' + encodeURIComponent(location.latitude) + '&lng=' + encodeURIComponent(location.longitude))
-      .then(data => { if (active) detailWeather = data.weather })
+    getWeather(location.latitude, location.longitude)
+      .then(data => { if (active) detailWeather = data })
       .catch(() => {})
     return () => { active = false }
   })
