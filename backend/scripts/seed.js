@@ -36,10 +36,10 @@ try {
     {
       name: 'Santa Luzia',
       description: 'Percurso de demonstração entre o centro de Viana e o Santuário de Santa Luzia.',
+      category: 'caminhada',
       difficulty: 'moderado',
       distanceKm: 2.8,
       durationMinutes: 90,
-      elevationGainM: 220,
       startLocation: {
         name: 'Praça da República',
         latitude: 41.6933,
@@ -62,10 +62,10 @@ try {
     {
       name: 'Ecopista do Lima',
       description: 'Troço de demonstração junto ao rio Lima, com início na zona ribeirinha de Viana.',
+      category: 'ciclismo',
       difficulty: 'facil',
       distanceKm: 2.4,
       durationMinutes: 45,
-      elevationGainM: 10,
       startLocation: {
         name: 'Ponte Eiffel, margem norte',
         latitude: 41.6928,
@@ -87,10 +87,10 @@ try {
     {
       name: 'Praia do Cabedelo',
       description: 'Pequeno circuito costeiro de demonstração junto à Praia do Cabedelo; os pontos da linha são aproximados.',
+      category: 'outra',
       difficulty: 'facil',
       distanceKm: 3.8,
       durationMinutes: 65,
-      elevationGainM: 15,
       startLocation: {
         name: 'Praia do Cabedelo',
         latitude: 41.6768,
@@ -123,27 +123,30 @@ try {
     {
       trail: trails[0]._id,
       organizer: ana._id,
+      category: 'outra',
       description: 'Subida ao santuário e pausa para apreciar a vista.',
       startsAt: futureDate(2, 9),
-      meetingPoint: 'Praça da República',
+      meetingPoint: `Percurso: ${trails[0].name}`,
       maxParticipants: 8,
       participants: [ana._id, rui._id]
     },
     {
       trail: trails[1]._id,
       organizer: rui._id,
+      category: 'outra',
       description: 'Passeio tranquilo junto ao rio Lima.',
       startsAt: futureDate(4, 10),
-      meetingPoint: 'Entrada do Parque da Cidade',
+      meetingPoint: `Percurso: ${trails[1].name}`,
       maxParticipants: 10,
       participants: [rui._id, tiago._id]
     },
     {
       trail: trails[2]._id,
       organizer: tiago._id,
+      category: 'surf',
       description: 'Caminhada costeira pelo Cabedelo.',
       startsAt: futureDate(6, 15),
-      meetingPoint: 'Acesso norte à Praia do Cabedelo',
+      meetingPoint: `Percurso: ${trails[2].name}`,
       maxParticipants: 6,
       participants: [tiago._id, ana._id]
     }

@@ -3,7 +3,63 @@ import test from 'node:test';
 
 if (!process.env.JWT_SECRET) process.env.JWT_SECRET = 'test-secret-with-at-least-thirty-two-characters';
 
-const { createServer } = await import('../src/app.js');
+const [{ createServer }, { cleanActivity }, { cleanTrail }] = await Promise.all([
+  import('../src/app.js'),
+  import('../src/routes/activities.js'),
+  import('../src/routes/trails.js')
+]);
+
+test('percurso exige categoria e já não aceita desnível no payload preparado', () => {
+  const trail = cleanTrail({
+    name: 'Percurso de teste',
+    description: 'Descrição do percurso.',
+    category: 'corrida',
+    difficulty: 'facil',
+    distanceKm: 2,
+    durationMinutes: 30,
+    startLocation: { name: 'Partida', latitude: 41.69, longitude: -8.83 },
+    endLocation: { name: 'Chegada', latitude: 41.7, longitude: -8.82 },
+    elevationGainM: 120
+  });
+
+  assert.equal(trail.category, 'corrida');
+  assert.equal(Object.hasOwn(trail, 'elevationGainM'), false);
+  assert.throws(() => cleanTrail({
+    name: 'Percurso de teste',
+    description: 'Descrição do percurso.',
+    difficulty: 'facil',
+    distanceKm: 2,
+    durationMinutes: 30,
+    startLocation: { name: 'Partida', latitude: 41.69, longitude: -8.83 },
+    endLocation: { name: 'Chegada', latitude: 41.7, longitude: -8.82 }
+  }), { status: 400 });
+});
+
+test('atividade independente exige local e atividade ligada a percurso rejeita local próprio', () => {
+  const startsAt = new Date(Date.now() + 60_000).toISOString();
+  const standalone = cleanActivity({
+    category: 'futebol',
+    startsAt,
+    meetingPoint: 'Campo de futebol',
+    location: { latitude: 41.69, longitude: -8.83 },
+    maxParticipants: 12
+  });
+
+  assert.equal(standalone.category, 'futebol');
+  assert.deepEqual(standalone.location, { latitude: 41.69, longitude: -8.83 });
+  assert.throws(() => cleanActivity({
+    trailId: '507f1f77bcf86cd799439021',
+    category: 'futebol',
+    startsAt,
+    maxParticipants: 12,
+    location: { latitude: 41.69, longitude: -8.83 }
+  }), { status: 400 });
+  assert.throws(() => cleanActivity({
+    category: 'futebol',
+    startsAt,
+    maxParticipants: 12
+  }), { status: 400 });
+});
 
 test('a aplicação liga as rotas da Parte 2 antes do notFound', async () => {
   const { server, io } = createServer();

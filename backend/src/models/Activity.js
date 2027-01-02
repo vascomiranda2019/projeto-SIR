@@ -4,6 +4,7 @@ const activitySchema = new mongoose.Schema(
   {
     trail: { type: mongoose.Schema.Types.ObjectId, ref: 'Trail', default: null },
     organizer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    category: { type: String, required: true, trim: true, maxlength: 50 },
     description: { type: String, trim: true, maxlength: 2000, default: '' },
     startsAt: { type: Date, required: true },
     meetingPoint: { type: String, required: true, trim: true, maxlength: 150 },

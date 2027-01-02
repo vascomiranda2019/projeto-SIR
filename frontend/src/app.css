@@ -71,9 +71,7 @@ nav button.active { border-bottom-color: #20785a }
 .thumb { width: 57px; height: 57px; border-radius: 10px }
 .thumb::before, .card-art::before { content: ''; position: absolute; inset: 30% 0 0; background: #123e2d38; clip-path: polygon(0 75%, 28% 22%, 44% 48%, 68% 0, 100% 65%, 100% 100%, 0 100%) }
 .thumb svg, .card-art svg { position: relative; z-index: 1 }
-.trilho { background: linear-gradient(145deg,#8abb9e,#43856b) }
-.ciclovia { background: linear-gradient(145deg,#9bbd99,#6ca9b9) }
-.surf { background: linear-gradient(145deg,#a4d5e7,#408ab6) }
+.corrida, .caminhada, .ciclismo, .escalada, .outra { background: linear-gradient(145deg,#8abb9e,#43856b) }
 .card-copy, .large-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0 }
 .card-copy strong { font-size: 14px; line-height: 1.25; font-weight: 720 }
 .card-copy small { font-size: 12px }
@@ -111,7 +109,7 @@ nav button.active { border-bottom-color: #20785a }
 .popup-type { display: inline-flex; gap: 5px; align-items: center; color: #247658; font-size: 11px; font-weight: 700; margin-bottom: 3px }
 .map-popup > strong { font-size: 18px; letter-spacing: -.035em }
 .map-popup .primary { width: 100%; margin-top: 7px; justify-content: space-between; padding: 9px 12px }
-.legend { bottom: 19px; left: 22px; border-radius: 30px; padding: 9px 13px; display: flex; gap: 13px; font-size: 11px; font-weight: 600 }
+.legend { bottom: 19px; left: 22px; max-width: calc(100% - 44px); border-radius: 20px; padding: 9px 13px; display: flex; flex-wrap: wrap; gap: 8px 13px; font-size: 11px; font-weight: 600 }
 .legend span { display: flex; align-items: center; gap: 5px }
 .content { max-width: 1440px; margin: 0 auto; padding: 38px 44px 70px }
 .page-heading { margin-bottom: 25px }

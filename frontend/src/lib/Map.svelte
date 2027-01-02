@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte'
-  import { trailType, typeInfo } from './data.js'
-  let { trails = [], selected = '', onselect = () => {} } = $props()
+  import { activityCategoryColor, activityCategoryLabel, trailType, typeInfo } from './data.js'
+  let { trails = [], activities = [], selected = '', onselect = () => {}, onactivity = () => {} } = $props()
   let width = $state(900), height = $state(700), zoom = $state(1), panX = $state(0), panY = $state(0)
   let dragging = $state(false), origin = null
   let scale = $derived(Math.max(width / 1100, height / 850) * zoom)
@@ -30,6 +30,14 @@
     panY = (425 - y) * s
   }
   export function focusTrail(t) { focus(t) }
+  export function focusPoint(location) {
+    if (!location || !Number.isFinite(location.latitude) || !Number.isFinite(location.longitude)) return
+    const [x,y] = project(location)
+    zoom = 1.5
+    const s = Math.max(width / 1100, height / 850) * zoom
+    panX = (550 - x) * s
+    panY = (425 - y) * s
+  }
 </script>
 <div class="map-frame" bind:clientWidth={width} bind:clientHeight={height}>
   <svg class={['map-canvas', {dragging}]} viewBox="0 0 {width} {height}" role="application" aria-label="Mapa esquemático interativo de percursos" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
@@ -72,11 +80,22 @@
         {/if}
       {/each}
       {#each trails as trail (trail._id)}
-        <g transform="translate({point(trail)[0]} {point(trail)[1]})" role="button" tabindex="0" aria-label="Selecionar {trail.name}" onpointerdown={e => e.stopPropagation()} onclick={() => onselect(trail._id)} onkeydown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onselect(trail._id) } }} style="cursor:pointer">
+        <g transform="translate({point(trail)[0]} {point(trail)[1]})" role="button" tabindex="0" aria-label="Partida do percurso {trail.name}" onpointerdown={e => e.stopPropagation()} onclick={() => onselect(trail._id)} onkeydown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onselect(trail._id) } }} style="cursor:pointer">
+          {#if selected === trail._id}<circle r="11" fill={typeInfo[trailType(trail)].color} opacity=".2"/>{/if}
+          <circle r="5" fill={typeInfo[trailType(trail)].color} stroke="white" stroke-width="2"/>
+        </g>
+        <g transform="translate({project(trail.endLocation)[0]} {project(trail.endLocation)[1]})" role="button" tabindex="0" aria-label="Chegada do percurso {trail.name}" onpointerdown={e => e.stopPropagation()} onclick={() => onselect(trail._id)} onkeydown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onselect(trail._id) } }} style="cursor:pointer">
           {#if selected === trail._id}<circle r="20" fill={typeInfo[trailType(trail)].color} opacity=".2"/>{/if}
           <path d="M0 5C-3 0-12-7-12-16a12 12 0 1 1 24 0C12-7 3 0 0 5Z" fill={typeInfo[trailType(trail)].color} stroke="white" stroke-width="2"/>
           <circle cy="-16" r="4" fill="white"/>
         </g>
+      {/each}
+      {#each activities as activity (activity._id)}
+        {#if !activity.trail && activity.location}
+          <g transform="translate({project(activity.location)[0]} {project(activity.location)[1]})" role="button" tabindex="0" aria-label="Atividade {activityCategoryLabel(activity)}: {activity.title || activity.description}" onpointerdown={e => e.stopPropagation()} onclick={() => onactivity(activity._id)} onkeydown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onactivity(activity._id) } }} style="cursor:pointer">
+            <circle r="12" fill={activityCategoryColor(activity)} stroke="white" stroke-width="2.5"/>
+          </g>
+        {/if}
       {/each}
     </g>
   </svg>

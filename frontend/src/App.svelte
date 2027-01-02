@@ -7,10 +7,10 @@
   import ActivityChat from './lib/ActivityChat.svelte'
   import AuthForm from './lib/AuthForm.svelte'
   import { loadSession, storeSession, clearSession } from './lib/session.js'
-  import { demoTrails, demoActivities, typeInfo, difficultyLabel, trailType, trailStatus, statusClass, formatDate, duration } from './lib/data.js'
+  import { demoTrails, demoActivities, trailCategories, typeInfo, difficultyLabel, trailType, trailCategoryLabel, activityCategoryLabel, trailStatus, statusClass, formatDate, duration } from './lib/data.js'
 
   const nav = [{id:'mapa',label:'Mapa',icon:'map'}, {id:'percursos',label:'Percursos',icon:'route'}, {id:'atividades',label:'Atividades',icon:'calendar'}, {id:'comunidade',label:'Comunidade',icon:'users'}]
-  const filters = [{id:'all',label:'Tudo'}, {id:'trilho',label:'Trilhos',icon:'mountain'}, {id:'ciclovia',label:'Ciclovias',icon:'bike'}, {id:'surf',label:'Surf',icon:'wave'}]
+  const filters = [{id:'all',label:'Tudo'}, ...trailCategories.map(category => ({id:category.id, label:category.label, icon:category.icon}))]
   let page = $state('mapa'), query = $state(''), filter = $state('all'), easy = $state(false), sort = $state('default')
   let trails = $state([]), activities = $state([]), mode = $state('loading'), selectedId = $state(''), detailId = $state('')
   let alertsOpen = $state(false), savedOnly = $state(false), saved = $state([]), weather = $state(null), weatherError = $state(false)
@@ -29,7 +29,7 @@
   let activity = $derived(activities.find(a => a._id === activityId))
   let filtered = $derived.by(() => {
     const needle = query.trim().toLocaleLowerCase('pt-PT')
-    let result = trails.filter(t => (filter === 'all' || trailType(t) === filter) && (!easy || t.difficulty === 'facil') && (!savedOnly || saved.includes(t._id)) && (!needle || (t.name + ' ' + (t.description || '')).toLocaleLowerCase('pt-PT').includes(needle)))
+    let result = trails.filter(t => (filter === 'all' || trailType(t) === filter) && (!easy || t.difficulty === 'facil') && (!savedOnly || saved.includes(t._id)) && (!needle || (t.name + ' ' + (t.description || '') + ' ' + trailCategoryLabel(t)).toLocaleLowerCase('pt-PT').includes(needle)))
     if (sort === 'name') result = [...result].sort((a,b) => a.name.localeCompare(b.name, 'pt'))
     if (sort === 'distance') result = [...result].sort((a,b) => a.distanceKm - b.distanceKm)
     return result
@@ -305,7 +305,7 @@
         {#each filtered as t (t._id)}
           <button class={['trail-card', {'selected-card': selectedId === t._id}]} onclick={() => select(t._id, true)}>
             <span class="thumb {trailType(t)}"><Icon name={typeInfo[trailType(t)].icon} size={29}/></span>
-            <span class="card-copy"><strong>{t.name}</strong><small>{String(t.distanceKm).replace('.', ',')} km · {difficultyLabel[t.difficulty] || t.difficulty}</small>
+            <span class="card-copy"><strong>{t.name}</strong><small>{trailCategoryLabel(t)} · {String(t.distanceKm).replace('.', ',')} km · {difficultyLabel[t.difficulty] || t.difficulty}</small>
               <span class="badge {statusClass(t)}"><i></i>{trailStatus(t)}</span>
             </span>
           </button>
@@ -317,21 +317,21 @@
     </aside>
     <section class="map-area" aria-label="Mapa de percursos">
       {#if geographic}
-        <GeoMap bind:this={mapRef} trails={filtered} selected={selectedId} onselect={id => select(id)}/>
+        <GeoMap bind:this={mapRef} trails={filtered} {activities} selected={selectedId} onselect={id => select(id)} onactivity={openActivity}/>
       {:else}
-        <SchematicMap bind:this={mapRef} trails={filtered} selected={selectedId} onselect={id => select(id)}/>
+        <SchematicMap bind:this={mapRef} trails={filtered} {activities} selected={selectedId} onselect={id => select(id)} onactivity={openActivity}/>
       {/if}
       <button class="map-switch" onclick={() => mapView = geographic ? 'schema' : 'geo'}><Icon name="map" size={16}/> {geographic ? 'Vista esquemática' : 'Mapa geográfico'}</button>
       <div class="weather-pill"><span class="sun-icon"><Icon name="sun" size={24}/></span><span><strong>{weather ? `${Math.round(weather.temperatureMaxC)}°C máx.` : mode === 'demo' ? '19°C · Céu limpo' : 'Meteorologia'}</strong><small>{weather ? 'Previsão diária · Viana' : mode === 'demo' ? 'Previsão de exemplo' : weatherError ? 'Indisponível' : 'A consultar...'}</small></span></div>
       {#if selected && filtered.some(t => t._id === selectedId)}
         <div class="map-popup">
-          <div class="popup-type"><Icon name={typeInfo[trailType(selected)].icon} size={15}/> {typeInfo[trailType(selected)].singular}</div>
+          <div class="popup-type"><Icon name={typeInfo[trailType(selected)].icon} size={15}/> {trailCategoryLabel(selected)}</div>
           <strong>{selected.name}</strong>
           <small>{String(selected.distanceKm).replace('.', ',')} km · {difficultyLabel[selected.difficulty] || selected.difficulty}</small>
           <button class="primary" onclick={() => openTrail(selected._id)}>Ver percurso <Icon name="arrow" size={16}/></button>
         </div>
       {/if}
-      <div class="legend"><span><i style="background:#21795e"></i>Trilho</span><span><i style="background:#dd8139"></i>Ciclovia</span><span><i style="background:#4059b6"></i>Surf</span></div>
+      <div class="legend"><span><i style="background:#21795e"></i>Percurso</span><span><i style="background:#d6a900"></i>Futebol</span><span><i style="background:#c9413b"></i>Basquetebol</span><span><i style="background:#4059b6"></i>Surf</span><span><i style="background:#65758b"></i>Outra atividade</span></div>
     </section>
   </main>
 {:else}
@@ -340,8 +340,8 @@
       <button class="back" onclick={() => {detailId = ''}}>← Todos os percursos</button>
       <div class="detail-grid">
         <div>
-          <div class="detail-hero"><span class="hero-tag"><Icon name={typeInfo[trailType(detail)].icon} size={16}/> {typeInfo[trailType(detail)].singular} · {difficultyLabel[detail.difficulty]}</span><h1>{detail.name}</h1></div>
-          <div class="stats"><div><strong>{String(detail.distanceKm).replace('.', ',')} km</strong><small>Distância</small></div><div><strong>{duration(detail.durationMinutes)}</strong><small>Duração</small></div><div><strong>+{detail.elevationGainM || 0} m</strong><small>Desnível</small></div></div>
+          <div class="detail-hero"><span class="hero-tag"><Icon name={typeInfo[trailType(detail)].icon} size={16}/> {trailCategoryLabel(detail)} · {difficultyLabel[detail.difficulty]}</span><h1>{detail.name}</h1></div>
+          <div class="stats"><div><strong>{String(detail.distanceKm).replace('.', ',')} km</strong><small>Distância</small></div><div><strong>{duration(detail.durationMinutes)}</strong><small>Duração</small></div></div>
           <section class="panel"><h2>Sobre o percurso</h2><p>{detail.description}</p><p><strong>Partida</strong> · {detail.startLocation?.name}</p><p><strong>Chegada</strong> · {detail.endLocation?.name}</p><div class="button-row"><button class="primary" onclick={() => showMap(detail._id)}>Ver no mapa</button><button class="secondary" onclick={() => toggleSaved(detail._id)}><Icon name="star" size={17}/> {saved.includes(detail._id) ? 'Guardado' : 'Guardar'}</button></div></section>
           <section class="panel"><div class="alert-head"><h2>Estado do percurso</h2><button class="secondary" onclick={() => openForm('report', detail._id)}>Reportar estado</button></div><span class="badge {statusClass(detail)}"><i></i>{trailStatus(detail)}</span>
             {#each detail.reports || [] as r}<p>{r.comment || 'Estado atualizado'}</p>{/each}
@@ -354,10 +354,10 @@
     {:else if page === 'percursos'}
       <div class="page-heading"><span class="eyebrow">EXPLORAR</span><h1>Percursos</h1><p>Consulta os percursos disponíveis na região.</p></div>
       <div class="toolbar"><label class="search"><Icon name="search" size={18}/><input placeholder="Pesquisar percursos..." bind:value={query}/></label><button class={['chip', {chosen: savedOnly}]} onclick={() => savedOnly = !savedOnly}><Icon name="star" size={16}/> Guardados</button></div>
-      <div class="cards-grid">{#each filtered as t}<button class="large-card" onclick={() => openTrail(t._id)}><span class="card-art {trailType(t)}"><Icon name={typeInfo[trailType(t)].icon} size={44}/></span><span class="large-copy"><strong>{t.name}</strong><small>{String(t.distanceKm).replace('.', ',')} km · {difficultyLabel[t.difficulty]}</small><span class="badge {statusClass(t)}"><i></i>{trailStatus(t)}</span></span></button>{:else}<p>Sem percursos para mostrar.</p>{/each}</div>
+      <div class="cards-grid">{#each filtered as t}<button class="large-card" onclick={() => openTrail(t._id)}><span class="card-art {trailType(t)}"><Icon name={typeInfo[trailType(t)].icon} size={44}/></span><span class="large-copy"><strong>{t.name}</strong><small>{trailCategoryLabel(t)} · {String(t.distanceKm).replace('.', ',')} km · {difficultyLabel[t.difficulty]}</small><span class="badge {statusClass(t)}"><i></i>{trailStatus(t)}</span></span></button>{:else}<p>Sem percursos para mostrar.</p>{/each}</div>
     {:else if page === 'atividades' && activity}
       <button class="back" onclick={() => activityId = ''}>← Todas as atividades</button>
-      <div class="detail-grid"><section class="panel"><span class="eyebrow">ATIVIDADE DE GRUPO</span><h1>{activityName(activity)}</h1><p>{activity.description}</p><p><strong>Data</strong> · {formatDate(activity.startsAt)}</p><p><strong>Encontro</strong> · {activity.meetingPoint}</p>{#if Number.isFinite(activity.location?.latitude) && Number.isFinite(activity.location?.longitude)}<p><strong>Coordenadas</strong> · {activity.location.latitude.toFixed(5)}, {activity.location.longitude.toFixed(5)}</p>{/if}<p><strong>Organizador</strong> · {activity.organizerName || '—'}</p><p><strong>Participantes</strong> · {(activity.participants?.length || 0) + (demoJoined.includes(activity._id) && !activity._id.startsWith('local-') ? 1 : 0)} / {activity.maxParticipants}</p><span class={['badge',activityState(activity)==='cancelled'?'bad':activityState(activity)==='past'?'neutral':'good']}><i></i>{activityState(activity)==='cancelled'?'Cancelada':activityState(activity)==='past'?'Já passou':'Agendada'}</span><div class="button-row">
+      <div class="detail-grid"><section class="panel"><span class="eyebrow">ATIVIDADE DE GRUPO · {activityCategoryLabel(activity)}</span><h1>{activityName(activity)}</h1><p>{activity.description}</p><p><strong>Data</strong> · {formatDate(activity.startsAt)}</p><p><strong>Encontro</strong> · {activity.meetingPoint}</p>{#if Number.isFinite(activity.location?.latitude) && Number.isFinite(activity.location?.longitude)}<p><strong>Coordenadas</strong> · {activity.location.latitude.toFixed(5)}, {activity.location.longitude.toFixed(5)}</p>{/if}<p><strong>Organizador</strong> · {activity.organizerName || '—'}</p><p><strong>Participantes</strong> · {(activity.participants?.length || 0) + (demoJoined.includes(activity._id) && !activity._id.startsWith('local-') ? 1 : 0)} / {activity.maxParticipants}</p><span class={['badge',activityState(activity)==='cancelled'?'bad':activityState(activity)==='past'?'neutral':'good']}><i></i>{activityState(activity)==='cancelled'?'Cancelada':activityState(activity)==='past'?'Já passou':'Agendada'}</span><div class="button-row">
         {#if activity.trail}<button class="secondary" onclick={() => openTrail(typeof activity.trail === 'object' ? activity.trail?._id : activity.trail)}>Ver percurso</button>{:else}<span class="badge neutral">Sem percurso associado</span>{/if}
         {#if Number.isFinite(activity.location?.latitude) && Number.isFinite(activity.location?.longitude)}<button class="secondary" onclick={() => { navigate('mapa'); mapRef?.focusPoint(activity.location) }}><Icon name="pin" size={16}/> Ver local no mapa</button>{/if}
         {#if mode === 'demo' && activity.status === 'scheduled' && !activity._id.startsWith('local-') && new Date(activity.startsAt).getTime() > Date.now()}
@@ -387,7 +387,7 @@
         <button class={['chip',{chosen:activityFilter==='past'}]} onclick={() => activityFilter='past'}>Passadas</button>
         <button class={['chip',{chosen:activityFilter==='cancelled'}]} onclick={() => activityFilter='cancelled'}>Canceladas</button>
       </div>
-      <div class="cards-grid">{#each visibleActivities as a}<button class={['large-card','activity-card',{'past-card':activityState(a)==='past'}]} onclick={() => openActivity(a._id)}><span class="large-copy"><span class={['badge',activityState(a)==='cancelled'?'bad':activityState(a)==='past'?'neutral':'good']}><i></i>{activityState(a)==='cancelled'?'Cancelada':activityState(a)==='past'?'Já passou':'Agendada'}</span><strong>{activityName(a)}</strong><small>{formatDate(a.startsAt)} · {a.meetingPoint}</small><small>{a.participants?.length || 0} / {a.maxParticipants} participantes</small></span></button>{:else}<p>{activityFilter==='upcoming' ? 'Não há atividades futuras.' : 'Não há atividades nesta categoria.'}</p>{/each}</div>
+      <div class="cards-grid">{#each visibleActivities as a}<button class={['large-card','activity-card',{'past-card':activityState(a)==='past'}]} onclick={() => openActivity(a._id)}><span class="large-copy"><span class={['badge',activityState(a)==='cancelled'?'bad':activityState(a)==='past'?'neutral':'good']}><i></i>{activityState(a)==='cancelled'?'Cancelada':activityState(a)==='past'?'Já passou':'Agendada'}</span><strong>{activityName(a)}</strong><small>{activityCategoryLabel(a)} · {formatDate(a.startsAt)} · {a.meetingPoint}</small><small>{a.participants?.length || 0} / {a.maxParticipants} participantes</small></span></button>{:else}<p>{activityFilter==='upcoming' ? 'Não há atividades futuras.' : 'Não há atividades nesta categoria.'}</p>{/each}</div>
     {:else if page === 'comunidade'}
       <div class="page-heading"><span class="eyebrow">COMUNIDADE</span><h1>Estado dos percursos</h1><p>Últimos relatos partilhados pela comunidade.</p></div>
       <section class="panel">{#each reports as r}<button class="list-link" onclick={() => openTrail(r.trail._id)}><strong>{r.trail.name}</strong><small>{r.comment || 'Estado atualizado'} · {trailStatus({status:r.status})}</small></button>{:else}<p>Ainda não existem relatos disponíveis.</p>{/each}</section>

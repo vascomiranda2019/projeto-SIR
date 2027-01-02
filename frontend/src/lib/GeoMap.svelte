@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte'
-  import { trailType, typeInfo } from './data.js'
-  let { trails = [], selected = '', onselect = () => {}, pickMode = false, onpick = () => {} } = $props()
+  import { activityCategoryColor, activityCategoryLabel, trailType, typeInfo } from './data.js'
+  let { trails = [], activities = [], selected = '', onselect = () => {}, onactivity = () => {}, pickMode = false, onpick = () => {} } = $props()
   let width = $state(900), height = $state(700), zoom = $state(12)
   let center = $state({ latitude: 41.705, longitude: -8.815 })
   let origin = null, dragging = $state(false), tileError = $state(false), picked = $state(null)
@@ -84,9 +84,22 @@
         <polyline points={route(t)} fill="none" stroke={typeInfo[trailType(t)].color} stroke-width={selected === t._id ? 5 : 3} stroke-dasharray="2 7" stroke-linecap="round" pointer-events="none"/>
       {/if}
       {#if screen(t.startLocation)}
-        <g transform="translate({screen(t.startLocation)[0]} {screen(t.startLocation)[1]})" role="button" tabindex="0" aria-label="Selecionar {t.name}" onpointerdown={e => e.stopPropagation()} onclick={() => onselect(t._id)} onkeydown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onselect(t._id) } }} style="cursor:pointer">
+        <g transform="translate({screen(t.startLocation)[0]} {screen(t.startLocation)[1]})" role="button" tabindex="0" aria-label="Partida do percurso {t.name}" onpointerdown={e => e.stopPropagation()} onclick={() => onselect(t._id)} onkeydown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onselect(t._id) } }} style="cursor:pointer">
+          {#if selected === t._id}<circle r="12" fill={typeInfo[trailType(t)].color} opacity=".22"/>{/if}
+          <circle r="5" fill={typeInfo[trailType(t)].color} stroke="white" stroke-width="2"/>
+        </g>
+      {/if}
+      {#if screen(t.endLocation)}
+        <g transform="translate({screen(t.endLocation)[0]} {screen(t.endLocation)[1]})" role="button" tabindex="0" aria-label="Chegada do percurso {t.name}" onpointerdown={e => e.stopPropagation()} onclick={() => onselect(t._id)} onkeydown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onselect(t._id) } }} style="cursor:pointer">
           {#if selected === t._id}<circle r="20" fill={typeInfo[trailType(t)].color} opacity=".25"/>{/if}
           <path d="M0 5C-3 0-12-7-12-16a12 12 0 1 1 24 0C12-7 3 0 0 5Z" fill={typeInfo[trailType(t)].color} stroke="white" stroke-width="2"/><circle cy="-16" r="4" fill="white"/>
+        </g>
+      {/if}
+    {/each}
+    {#each activities as activity (activity._id)}
+      {#if !activity.trail && screen(activity.location)}
+        <g transform="translate({screen(activity.location)[0]} {screen(activity.location)[1]})" role="button" tabindex="0" aria-label="Atividade {activityCategoryLabel(activity)}: {activity.title || activity.description}" onpointerdown={e => e.stopPropagation()} onclick={() => onactivity(activity._id)} onkeydown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onactivity(activity._id) } }} style="cursor:pointer">
+          <circle r="12" fill={activityCategoryColor(activity)} stroke="white" stroke-width="2.5"/>
         </g>
       {/if}
     {/each}

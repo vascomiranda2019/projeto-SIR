@@ -24,7 +24,7 @@ function cleanPoint(value, field) {
   };
 }
 
-function cleanTrail(body) {
+export function cleanTrail(body) {
   if (!isObject(body)) throw new HttpError(400, 'Indique os dados do percurso.');
   if (!difficulties.has(body.difficulty)) throw new HttpError(400, 'Dificuldade inválida.');
   if (!isObject(body.startLocation)) throw new HttpError(400, 'Indique o local de início.');
@@ -38,13 +38,10 @@ function cleanTrail(body) {
   return {
     name: requiredText(body.name, 'o nome do percurso', 100),
     description: requiredText(body.description, 'a descrição', 2000),
+    category: requiredText(body.category, 'a categoria', 50),
     difficulty: body.difficulty,
     distanceKm: boundedNumber(body.distanceKm, 'a distância', 0.01, 10000),
     durationMinutes: boundedNumber(body.durationMinutes, 'a duração', 1, 100000, true),
-    elevationGainM:
-      body.elevationGainM === undefined
-        ? 0
-        : boundedNumber(body.elevationGainM, 'o desnível acumulado', 0, 100000),
     startLocation: {
       name: requiredText(body.startLocation.name, 'o nome do local de início', 100),
       ...cleanPoint(body.startLocation, 'as coordenadas do local de início')

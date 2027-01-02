@@ -20,6 +20,7 @@ function requiredText(value, field, maxLength) {
 
 export function cleanActivity(body) {
   if (!isObject(body)) throw new HttpError(400, 'Indique os dados da atividade.');
+  const category = requiredText(body.category, 'a categoria', 50);
   let trailId = null;
   if (body.trailId !== undefined && body.trailId !== null && body.trailId !== '') {
     if (typeof body.trailId !== 'string' || !mongoose.isValidObjectId(body.trailId)) {
@@ -28,6 +29,12 @@ export function cleanActivity(body) {
     trailId = body.trailId;
   }
   let location;
+  if (trailId && body.location !== undefined) {
+    throw new HttpError(400, 'Uma atividade associada a um percurso não pode ter outra localização.');
+  }
+  if (!trailId && body.location === undefined) {
+    throw new HttpError(400, 'Selecione um ponto no mapa para a atividade.');
+  }
   if (body.location !== undefined) {
     if (!isObject(body.location)) throw new HttpError(400, 'Selecione um ponto de encontro válido.');
     location = {
@@ -63,10 +70,11 @@ export function cleanActivity(body) {
 
   return {
     trailId,
+    category,
     location,
     description,
     startsAt,
-    meetingPoint: requiredText(body.meetingPoint, 'o ponto de encontro', 150),
+    meetingPoint: trailId ? '' : requiredText(body.meetingPoint, 'o ponto de encontro', 150),
     maxParticipants: body.maxParticipants
   };
 }
@@ -148,7 +156,7 @@ router.get('/:id/messages', requireAuth, asyncHandler(async (req, res) => {
   });
 }));
 
-// POST /api/activities { trailId?, startsAt, meetingPoint, location?, maxParticipants, description? }
+// POST /api/activities { trailId?, category, startsAt, meetingPoint?, location?, maxParticipants, description? }
 router.post('/', requireAuth, asyncHandler(async (req, res) => {
   const input = cleanActivity(req.body);
   const trail = input.trailId ? await Trail.findById(input.trailId) : null;
@@ -157,9 +165,10 @@ router.post('/', requireAuth, asyncHandler(async (req, res) => {
   const activity = await Activity.create({
     trail: trail?._id || null,
     organizer: req.user.id,
+    category: input.category,
     description: input.description,
     startsAt: input.startsAt,
-    meetingPoint: input.meetingPoint,
+    meetingPoint: trail ? `Percurso: ${trail.name}` : input.meetingPoint,
     location: input.location,
     maxParticipants: input.maxParticipants,
     participants: [req.user.id]

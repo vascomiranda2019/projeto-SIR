@@ -30,6 +30,7 @@ const trailSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 100 },
     description: { type: String, required: true, trim: true, maxlength: 2000 },
+    category: { type: String, required: true, trim: true, maxlength: 50 },
     difficulty: { type: String, required: true, enum: ['facil', 'moderado', 'dificil'] },
     distanceKm: { type: Number, required: true, min: 0.01 },
     durationMinutes: {
@@ -38,7 +39,6 @@ const trailSchema = new mongoose.Schema(
       min: 1,
       validate: { validator: Number.isInteger, message: 'A duração tem de ser um número inteiro.' }
     },
-    elevationGainM: { type: Number, min: 0, default: 0 },
     startLocation: { type: locationSchema, required: true },
     endLocation: { type: locationSchema, required: true },
     routeCoordinates: { type: [pointSchema], default: [] },
